@@ -1,0 +1,79 @@
+# 刷题 App（iOS）
+
+一个用于刷客观题的 iOS 应用，包含两个版本：
+
+| 版本 | 安装包 | 系统要求 | 界面 |
+|---|---|---|---|
+| 液态玻璃版 | `Shuati.ipa` | iOS 26+ | Liquid Glass、动态极光背景、彩纸/抖动动画、合成音效 |
+| 兼容版 | `ShuatiLite.ipa` | iOS 14+ | 原生列表风格，功能完整 |
+
+两个版本可同时安装（Bundle ID 不同），共用同一套核心代码（`Shared/`）。
+
+## 功能
+
+- **刷题**：顺序练习（自动记住进度）、随机练习、章节练习、未做题目、背题模式
+- **题型**：单选、多选、判断
+- **错题本**：答错自动加入；连续答对 N 次自动移出（可设置）；错题练习 / 乱序练习
+- **收藏**：任意题目一键收藏；收藏练习
+- **AI 讲解**：使用你自己的 API（OpenAI 兼容接口：DeepSeek、通义千问、Kimi、智谱、硅基流动、豆包、OpenAI、Claude 等），流式输出、可追问、结果本地缓存
+- **答题卡**、本轮结算、重做本轮错题
+- **数据统计**：正确率、今日做题数、连续打卡天数、近 7 天柱状图
+- **一键导入**：`.zip` / `.json`，可从「文件」、微信、QQ 中「用其他应用打开」直接导入
+- 音效（运行时合成，无需音频文件）+ 触感反馈，均可关闭
+
+## 目录结构
+
+```
+Shared/      两个版本共用：模型、题库解析、ZIP 解压、存储、AI 客户端、音效
+App/         液态玻璃版界面（iOS 26，SwiftUI）
+Lite/        兼容版界面（iOS 14，SwiftUI）
+Resources/   图标等资源
+tools/       题库转换脚本（PDF → bank.json → zip）
+project.yml  XcodeGen 工程描述
+.github/workflows/build-ipa.yml  云端打包 IPA
+```
+
+## 打包 IPA
+
+本项目在 GitHub Actions 的 macOS 26 / Xcode 26 环境中自动构建（Windows 无法直接编译 iOS 应用）：
+
+1. 推送到 GitHub 仓库的 `main` 分支（或在 Actions 页面手动运行 *Build IPA*）
+2. 构建完成后，在仓库的 **Releases → latest** 下载 `Shuati.ipa` 和 `ShuatiLite.ipa`（Actions 运行页面的 Artifacts 里也有）
+
+生成的 IPA **未签名**，安装方式任选其一：
+- 爱思助手 / Sideloadly / AltStore：用自己的 Apple ID 签名安装（免费账号 7 天需重签）
+- TrollStore（支持的系统版本）：直接安装，永久有效
+- 有开发者账号：用 Xcode 或第三方签名工具重签
+
+本地有 Mac 时也可以：`brew install xcodegen && xcodegen generate`，然后用 Xcode 打开 `Shuati.xcodeproj` 运行。
+
+## 题库格式
+
+zip 内放一个 `bank.json`，可选 `images/` 目录：
+
+```json
+{
+  "id": "my-bank",
+  "title": "题库名称",
+  "questions": [
+    {"id": "1", "type": "single", "chapter": "第一章", "stem": "题干",
+     "options": ["A. 选项一", "B. 选项二", "C. 选项三", "D. 选项四"],
+     "answer": "B", "explanation": "解析（可选）", "image": "images/1.png"},
+    {"id": "2", "type": "multiple", "stem": "多选题", "options": ["A. 甲", "B. 乙", "C. 丙"], "answer": "AC"},
+    {"id": "3", "type": "judge", "stem": "判断题", "answer": "正确"}
+  ]
+}
+```
+
+- 同一个 `id` 的题库重复导入会覆盖更新，做题记录、错题、收藏按题目 `id` 保留
+- 解析器比较宽松：`answer` 可写 `"AC"`、`["A","C"]`、`"A,C"`；判断题可写 `正确/错误`、`对/错`、`true/false`
+
+## 转换 PDF 题库
+
+```powershell
+pip install pymupdf
+python tools/pdf2bank.py 题库.pdf --title 题库名称
+```
+
+输出在 PDF 同目录的 `banks_out/题库名称/` 下（`bank.json` + 可直接导入的 `.zip`），并列出无法识别的题目。
+已经手工整理好的 `bank.json` 可以用 `python tools/pack_bank.py bank.json` 校验并打包。

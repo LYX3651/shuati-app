@@ -1,0 +1,383 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - 错题本 / 收藏
+
+struct LiteListView: View {
+    let isWrong: Bool
+    @EnvironmentObject private var store: QuizStore
+    @State private var session: QuizSession?
+    @State private var recite = false
+    @State private var showClear = false
+
+    private var refs: [QRef] { isWrong ? store.wrongRefs() : store.favoriteRefs() }
+    private var title: String { isWrong ? "错题本" : "收藏" }
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(footer: Text(isWrong ? "做错的题会自动加入错题本，左滑可移除。" : "做题时点右上角星标收藏，左滑可取消收藏。")) {
+                    HStack {
+                        Text("共 \(refs.count) 题").font(.headline)
+                        Spacer()
+                    }
+                    Toggle("背题模式", isOn: $recite)
+                    Button(action: { start(shuffle: false) }) {
+                        Label("开始练习", systemImage: "play.fill")
+                    }
+                    .disabled(refs.isEmpty)
+                    Button(action: { start(shuffle: true) }) {
+                        Label("乱序练习", systemImage: "shuffle")
+                    }
+                    .disabled(refs.isEmpty)
+                }
+
+                Section {
+                    ForEach(refs) { ref in
+                        if let q = store.question(ref) {
+                            NavigationLink(destination: LiteDetailView(ref: ref)) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(q.type.shortTitle)
+                                            .font(.caption2)
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(LiteColor.accent))
+                                        if let b = store.bank(ref.bankId) {
+                                            Text(b.title).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if isWrong, let w = store.wrongEntry(ref) {
+                                            Text("错\(w.wrongCount)次").font(.caption).foregroundColor(LiteColor.wrong)
+                                        }
+                                    }
+                                    Text(q.stem).lineLimit(2)
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                    }
+                    .onDelete { idx in
+                        let list = refs
+                        for i in idx where i < list.count {
+                            if isWrong { store.removeWrong(list[i]) } else { _ = store.toggleFavorite(list[i]) }
+                        }
+                    }
+                }
+            }
+            .listStyle(InsetGroupedListStyle())
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("清空") { showClear = true }
+                        .disabled(refs.isEmpty)
+                }
+            }
+            .actionSheet(isPresented: $showClear) {
+                ActionSheet(title: Text("确定清空全部\(title)？"), buttons: [
+                    .destructive(Text("清空")) {
+                        if isWrong { store.clearWrong() } else { store.clearFavorites() }
+                    },
+                    .cancel(Text("取消"))
+                ])
+            }
+            .fullScreenCover(item: $session) { s in
+                LiteQuizView(session: s)
+                    .environmentObject(store)
+                    .environmentObject(SettingsStore.shared)
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func start(shuffle: Bool) {
+        var list = refs.filter { store.question($0) != nil }
+        guard !list.isEmpty else { return }
+        if shuffle { list.shuffle() }
+        Feedback.tap()
+        session = QuizSession(store: store, title: isWrong ? "错题练习" : "收藏练习",
+                              mode: isWrong ? .wrong : .favorites, bankId: nil,
+                              refs: list, startIndex: 0, recite: recite)
+    }
+}
+
+struct LiteDetailView: View {
+    let ref: QRef
+    @EnvironmentObject private var store: QuizStore
+    @State private var showAI = false
+
+    var body: some View {
+        Group {
+            if let q = store.question(ref) {
+                let mine = store.wrongEntry(ref)?.lastSelected ?? store.record(ref)?.selected ?? []
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(q.type.title).font(.caption).foregroundColor(.secondary)
+                        Text(q.stem).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: img).resizable().scaledToFit()
+                        }
+                        ForEach(q.options) { opt in
+                            LiteOptionRow(option: opt, state: state(opt.key, q: q, mine: mine)) {}
+                                .allowsHitTesting(false)
+                        }
+                        Text("正确答案：\(q.answerDisplay)").foregroundColor(LiteColor.correct).bold()
+                        if !mine.isEmpty && !q.isCorrect(mine) {
+                            Text("上次答案：\(q.display(for: mine))").foregroundColor(LiteColor.wrong)
+                        }
+                        if let e = q.explanation, !e.isEmpty {
+                            Divider()
+                            Text("解析").bold()
+                            Text(e).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let ai = store.cachedAI(ref) {
+                            Divider()
+                            Text("AI 讲解").bold().foregroundColor(.purple)
+                            Text(ai).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button(action: { showAI = true }) {
+                            HStack {
+                                Image(systemName: "sparkles")
+                                Text(store.cachedAI(ref) == nil ? "AI 讲解" : "继续追问 AI")
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.purple))
+                        }
+                        if store.isWrong(ref) {
+                            Button(action: { store.removeWrong(ref) }) {
+                                Text("已掌握，移出错题本")
+                                    .frame(maxWidth: .infinity)
+                                    .padding()
+                                    .background(RoundedRectangle(cornerRadius: 12).stroke(LiteColor.accent))
+                            }
+                        }
+                    }
+                    .padding()
+                }
+                .sheet(isPresented: $showAI) {
+                    LiteAIView(question: q, ref: ref, userAnswer: mine.isEmpty ? nil : mine)
+                        .environmentObject(SettingsStore.shared)
+                }
+            } else {
+                Text("题目已不存在").foregroundColor(.secondary)
+            }
+        }
+        .navigationBarTitle(Text("题目详情"), displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { _ = store.toggleFavorite(ref) }) {
+                    Image(systemName: store.isFavorite(ref) ? "star.fill" : "star")
+                        .foregroundColor(LiteColor.gold)
+                }
+            }
+        }
+    }
+
+    private func state(_ key: String, q: Question, mine: [String]) -> OptionState {
+        if q.answer.contains(key) { return mine.isEmpty || mine.contains(key) ? .correct : .missed }
+        if mine.contains(key) { return .wrong }
+        return .normal
+    }
+}
+
+// MARK: - AI 讲解
+
+struct LiteAIView: View {
+    let question: Question
+    let ref: QRef
+    let userAnswer: [String]?
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.presentationMode) private var presentationMode
+    @StateObject private var chat = AIChatModel()
+    @State private var input = ""
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(question.stem)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .lineLimit(4)
+                        if !settings.aiConfigured {
+                            Text("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、Key 和模型。")
+                                .foregroundColor(LiteColor.wrong)
+                        }
+                        ForEach(chat.visibleMessages) { m in
+                            if m.role == "user" {
+                                HStack {
+                                    Spacer(minLength: 40)
+                                    Text(m.content)
+                                        .foregroundColor(.white)
+                                        .padding(10)
+                                        .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.accent))
+                                }
+                            } else {
+                                Text(m.content.isEmpty ? "思考中…" : LiteAIView.clean(m.content))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
+                            }
+                        }
+                        if let e = chat.errorText {
+                            Text(e).foregroundColor(LiteColor.wrong)
+                            Button("重试") { chat.regenerate() }
+                        }
+                    }
+                    .padding()
+                }
+                HStack {
+                    TextField("继续追问…", text: $input, onCommit: send)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                    Button(chat.isStreaming ? "停止" : "发送") {
+                        if chat.isStreaming { chat.stop() } else { send() }
+                    }
+                    .disabled(!settings.aiConfigured)
+                }
+                .padding()
+            }
+            .navigationBarTitle(Text("AI 讲解"), displayMode: .inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("关闭") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("重新生成") { chat.regenerate() }
+                        .disabled(chat.isStreaming || !settings.aiConfigured)
+                }
+            }
+        }
+        .onAppear {
+            if settings.aiConfigured { chat.begin(question: question, ref: ref, userAnswer: userAnswer) }
+        }
+        .onDisappear { chat.stop() }
+    }
+
+    private func send() {
+        let t = input
+        input = ""
+        chat.ask(t)
+    }
+
+    /// 去掉 Markdown 标记，方便纯文本显示
+    static func clean(_ s: String) -> String {
+        s.components(separatedBy: "\n").map { line -> String in
+            var l = line
+            while l.hasPrefix("#") { l.removeFirst() }
+            return l.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+        }.joined(separator: "\n")
+    }
+}
+
+// MARK: - 设置
+
+struct LiteSettingsView: View {
+    @EnvironmentObject private var store: QuizStore
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var showImporter = false
+    @State private var testing = false
+    @State private var testText: String?
+    @State private var confirm: LiteDanger?
+
+    enum LiteDanger: Int, Identifiable {
+        case wrong, fav, records
+        var id: Int { rawValue }
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("AI 讲解接口"), footer: Text("支持所有 OpenAI 兼容接口。Key 仅保存在本机。")) {
+                    Picker("快速选择", selection: Binding(get: { "" }, set: { name in
+                        if let p = AIPreset.all.first(where: { $0.name == name }) { settings.apply(p) }
+                    })) {
+                        Text("请选择").tag("")
+                        ForEach(AIPreset.all) { p in Text(p.name).tag(p.name) }
+                    }
+                    TextField("API 地址，如 https://api.deepseek.com/v1", text: $settings.aiBaseURL)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    SecureField("API Key", text: $settings.aiKey)
+                    TextField("模型名称，如 deepseek-chat", text: $settings.aiModel)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    Button(testing ? "测试中…" : "测试连接") { test() }
+                        .disabled(testing || !settings.aiConfigured)
+                    if let t = testText {
+                        Text(t).font(.footnote).foregroundColor(.secondary)
+                    }
+                }
+
+                Section(header: Text("系统提示词")) {
+                    TextEditor(text: $settings.aiSystemPrompt)
+                        .frame(minHeight: 100)
+                    Button("恢复默认") { settings.aiSystemPrompt = SettingsStore.defaultSystemPrompt }
+                }
+
+                Section(header: Text("练习")) {
+                    Toggle("答题音效", isOn: $settings.soundEnabled)
+                    Toggle("触感反馈", isOn: $settings.hapticsEnabled)
+                    Toggle("答对自动下一题", isOn: $settings.autoNextOnCorrect)
+                    Picker("错题自动移出", selection: $settings.autoRemoveThreshold) {
+                        Text("不自动移出").tag(0)
+                        Text("答对 1 次").tag(1)
+                        Text("连续答对 2 次").tag(2)
+                        Text("连续答对 3 次").tag(3)
+                        Text("连续答对 5 次").tag(5)
+                    }
+                }
+
+                Section(header: Text("题库管理"), footer: Text("左滑删除题库。")) {
+                    ForEach(store.banks) { b in
+                        Text("\(b.title)（\(b.questions.count) 题）")
+                    }
+                    .onDelete { idx in
+                        let ids = idx.map { store.banks[$0].id }
+                        ids.forEach { store.deleteBank($0) }
+                    }
+                    Button("导入题库（.zip / .json）") { showImporter = true }
+                }
+
+                Section(header: Text("数据")) {
+                    Button("清空全部错题") { confirm = .wrong }.foregroundColor(LiteColor.wrong)
+                    Button("清空全部收藏") { confirm = .fav }.foregroundColor(LiteColor.wrong)
+                    Button("清空做题记录") { confirm = .records }.foregroundColor(LiteColor.wrong)
+                }
+            }
+            .navigationTitle("设置")
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.zip, UTType.json], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { store.importFiles(urls) }
+            }
+            .alert(item: $confirm) { c in
+                Alert(title: Text("确定清空吗？"), message: Text("此操作不可撤销"),
+                      primaryButton: .destructive(Text("清空")) {
+                          switch c {
+                          case .wrong: store.clearWrong()
+                          case .fav: store.clearFavorites()
+                          case .records: store.resetAllRecords()
+                          }
+                      },
+                      secondaryButton: .cancel(Text("取消")))
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func test() {
+        testing = true
+        testText = nil
+        AIChatModel.testConnection(settings: settings) { result in
+            testing = false
+            switch result {
+            case .success(let s): testText = "✅ 连接成功：\(s.prefix(40))"
+            case .failure(let e): testText = "❌ \(e.localizedDescription)"
+            }
+        }
+    }
+}

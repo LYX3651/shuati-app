@@ -1,0 +1,252 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+// 兼容版：仅使用 iOS 14 可用的 SwiftUI API
+
+@main
+struct ShuatiLiteApp: App {
+    @StateObject private var store = QuizStore.shared
+    @StateObject private var settings = SettingsStore.shared
+
+    var body: some Scene {
+        WindowGroup {
+            LiteRootView()
+                .environmentObject(store)
+                .environmentObject(settings)
+                .onOpenURL { url in store.importFiles([url]) }
+        }
+    }
+}
+
+enum LiteColor {
+    static let accent = Color(red: 0.36, green: 0.40, blue: 0.95)
+    static let correct = Color(red: 0.16, green: 0.70, blue: 0.42)
+    static let wrong = Color(red: 0.92, green: 0.28, blue: 0.33)
+    static let gold = Color(red: 0.95, green: 0.70, blue: 0.10)
+}
+
+struct LiteRootView: View {
+    @EnvironmentObject private var store: QuizStore
+
+    var body: some View {
+        TabView {
+            LiteHomeView()
+                .tabItem { Label("刷题", systemImage: "book.fill") }
+            LiteListView(isWrong: true)
+                .tabItem { Label("错题本", systemImage: "xmark.circle.fill") }
+            LiteListView(isWrong: false)
+                .tabItem { Label("收藏", systemImage: "star.fill") }
+            LiteSettingsView()
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }
+        }
+        .accentColor(LiteColor.accent)
+        .alert(item: $store.importNotice) { n in
+            Alert(title: Text(n.title), message: Text(n.message), dismissButton: .default(Text("好的")))
+        }
+    }
+}
+
+// MARK: - 首页
+
+struct LiteHomeView: View {
+    @EnvironmentObject private var store: QuizStore
+    @State private var showImporter = false
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("学习概况")) {
+                    HStack {
+                        LiteStat(value: "\(store.todayCount)", label: "今日做题")
+                        LiteStat(value: "\(Int(store.overallAccuracy * 100))%", label: "正确率")
+                        LiteStat(value: "\(store.streakDays)", label: "连续天数")
+                        LiteStat(value: "\(store.wrongCount)", label: "错题")
+                    }
+                    .padding(.vertical, 6)
+                }
+
+                Section(header: Text("我的题库（\(store.banks.count)）")) {
+                    if store.banks.isEmpty {
+                        Text("还没有题库，点击右上角导入 .zip 题库")
+                            .foregroundColor(.secondary)
+                    }
+                    ForEach(store.banks) { bank in
+                        NavigationLink(destination: LiteBankView(bankId: bank.id)) {
+                            LiteBankRow(bank: bank)
+                        }
+                    }
+                    Button(action: { showImporter = true }) {
+                        Label("导入题库", systemImage: "square.and.arrow.down")
+                    }
+                }
+
+                if store.isImporting {
+                    Section {
+                        HStack {
+                            ProgressView()
+                            Text("正在导入…").padding(.leading, 8)
+                        }
+                    }
+                }
+            }
+            .listStyle(InsetGroupedListStyle())
+            .navigationTitle("刷题")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showImporter = true }) {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.zip, UTType.json], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { store.importFiles(urls) }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+struct LiteStat: View {
+    let value: String
+    let label: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(value).font(.headline)
+            Text(label).font(.caption2).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct LiteBankRow: View {
+    @EnvironmentObject private var store: QuizStore
+    let bank: QuestionBank
+
+    var body: some View {
+        let s = store.stats(for: bank.id)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(bank.title).font(.headline).lineLimit(2)
+            ProgressView(value: s.progress)
+            Text("已做 \(s.answered)/\(s.total) · 正确率 \(Int(s.accuracy * 100))% · 错题 \(s.wrongBook)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - 题库详情
+
+struct LiteBankView: View {
+    let bankId: String
+    @EnvironmentObject private var store: QuizStore
+    @State private var session: QuizSession?
+    @State private var recite = false
+    @State private var hint: LiteHint?
+    @State private var showDelete = false
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        Group {
+            if let bank = store.bank(bankId) {
+                let s = store.stats(for: bankId)
+                List {
+                    Section {
+                        HStack {
+                            LiteStat(value: "\(bank.questions.count)", label: "题目")
+                            LiteStat(value: "\(s.answered)", label: "已做")
+                            LiteStat(value: "\(Int(s.accuracy * 100))%", label: "正确率")
+                            LiteStat(value: "\(s.wrongBook)", label: "错题")
+                        }
+                        .padding(.vertical, 6)
+                        Toggle("背题模式（直接显示答案）", isOn: $recite)
+                    }
+
+                    Section(header: Text("练习模式")) {
+                        modeButton("顺序练习", icon: "list.number",
+                                   detail: store.sequenceIndex(bankId: bankId) > 0 ? "继续第 \(store.sequenceIndex(bankId: bankId) + 1) 题" : nil) {
+                            start(.sequential)
+                        }
+                        modeButton("随机练习", icon: "shuffle", detail: nil) { start(.random) }
+                        modeButton("错题练习", icon: "xmark.circle", detail: "\(s.wrongBook) 题") { start(.wrong) }
+                        modeButton("收藏练习", icon: "star", detail: "\(s.favorites) 题") { start(.favorites) }
+                        modeButton("未做题目", icon: "circle.dashed", detail: "\(s.total - s.answered) 题") {
+                            let refs = bank.questions.map { QRef(bankId: bankId, questionId: $0.id) }.filter { store.record($0) == nil }
+                            if let ss = store.makeSession(bankId: bankId, mode: .custom, recite: recite, refs: refs) {
+                                session = ss
+                            } else {
+                                hint = LiteHint(text: "所有题目都做过了")
+                            }
+                        }
+                    }
+
+                    if !bank.chapters.isEmpty {
+                        Section(header: Text("章节练习")) {
+                            ForEach(bank.chapters, id: \.self) { c in
+                                modeButton(c, icon: "bookmark", detail: "\(bank.questions.filter { $0.chapter == c }.count) 题") {
+                                    start(.chapter(c))
+                                }
+                            }
+                        }
+                    }
+
+                    Section {
+                        Button("重置做题进度") { store.resetProgress(bankId: bankId) }
+                        Button("删除题库") { showDelete = true }
+                            .foregroundColor(LiteColor.wrong)
+                    }
+                }
+                .listStyle(InsetGroupedListStyle())
+                .navigationTitle(bank.title)
+            } else {
+                Text("题库不存在").foregroundColor(.secondary)
+            }
+        }
+        .fullScreenCover(item: $session) { s in
+            LiteQuizView(session: s)
+                .environmentObject(store)
+                .environmentObject(SettingsStore.shared)
+        }
+        .alert(item: $hint) { h in
+            Alert(title: Text(h.text))
+        }
+        .actionSheet(isPresented: $showDelete) {
+            ActionSheet(title: Text("删除题库后，相关错题和收藏也会清除"), buttons: [
+                .destructive(Text("删除")) {
+                    presentationMode.wrappedValue.dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.deleteBank(bankId) }
+                },
+                .cancel(Text("取消"))
+            ])
+        }
+    }
+
+    private func modeButton(_ title: String, icon: String, detail: String?, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            Feedback.tap()
+            action()
+        }) {
+            HStack {
+                Image(systemName: icon).foregroundColor(LiteColor.accent).frame(width: 26)
+                Text(title).foregroundColor(.primary)
+                Spacer()
+                if let d = detail { Text(d).foregroundColor(.secondary).font(.subheadline) }
+                Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func start(_ mode: QuizMode) {
+        if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite) {
+            session = s
+        } else {
+            hint = LiteHint(text: mode == .wrong ? "这个题库还没有错题" : (mode == .favorites ? "还没有收藏题目" : "没有可练习的题目"))
+        }
+    }
+}
+
+struct LiteHint: Identifiable {
+    let id = UUID()
+    let text: String
+}

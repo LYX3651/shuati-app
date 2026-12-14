@@ -1,0 +1,369 @@
+import SwiftUI
+
+struct LiteQuizView: View {
+    @ObservedObject var session: QuizSession
+    @EnvironmentObject private var store: QuizStore
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.presentationMode) private var presentationMode
+    @State private var showSheet = false
+    @State private var showAI = false
+    @State private var showSummary = false
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                ProgressView(value: session.progress)
+                    .padding(.horizontal)
+                    .padding(.top, 4)
+                ScrollView {
+                    LiteQuestionContent(session: session, onTap: tap, onSubmit: submit, onAI: { showAI = true })
+                        .padding()
+                }
+                bottomBar
+            }
+            .navigationBarTitle(Text("\(session.index + 1) / \(session.count)"), displayMode: .inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("关闭") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    HStack(spacing: 16) {
+                        Button(action: { showSheet = true }) {
+                            Image(systemName: "square.grid.2x2")
+                        }
+                        Button(action: {
+                            if store.toggleFavorite(session.currentRef) { Feedback.favorite() } else { Feedback.tap() }
+                        }) {
+                            Image(systemName: store.isFavorite(session.currentRef) ? "star.fill" : "star")
+                                .foregroundColor(store.isFavorite(session.currentRef) ? LiteColor.gold : LiteColor.accent)
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showSheet) {
+                LiteAnswerSheet(session: session) { i in
+                    showSheet = false
+                    session.jump(to: i)
+                }
+            }
+            .background(
+                EmptyView().sheet(isPresented: $showAI) {
+                    LiteAIView(question: session.current, ref: session.currentRef, userAnswer: session.answers[session.index])
+                        .environmentObject(settings)
+                }
+            )
+            .background(
+                EmptyView().sheet(isPresented: $showSummary) {
+                    LiteSummaryView(session: session, onRetry: {
+                        showSummary = false
+                        session.restart(with: session.wrongRefsInSession)
+                    }, onClose: {
+                        showSummary = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            presentationMode.wrappedValue.dismiss()
+                        }
+                    })
+                }
+            )
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            Button(action: prev) {
+                Label("上一题", systemImage: "chevron.left")
+            }
+            .disabled(session.isFirst)
+            Spacer()
+            Text("✓\(session.correctCount)  ✗\(session.wrongCount)")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            Spacer()
+            if session.isLast {
+                Button(action: finish) {
+                    Text("完成").bold()
+                }
+            } else {
+                Button(action: next) {
+                    HStack {
+                        Text("下一题")
+                        Image(systemName: "chevron.right")
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color(UIColor.secondarySystemBackground))
+    }
+
+    private func tap(_ key: String) {
+        let isMulti = session.current.type == .multiple
+        let result = session.tapOption(key)
+        if isMulti && result == nil {
+            Feedback.select()
+            return
+        }
+        if let r = result { react(r) }
+    }
+
+    private func submit() {
+        if let r = session.submitPending() { react(r) }
+    }
+
+    private func react(_ correct: Bool) {
+        if correct {
+            Feedback.correct()
+            if settings.autoNextOnCorrect && !session.isLast {
+                let i = session.index
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    if session.index == i { next() }
+                }
+            }
+        } else {
+            Feedback.wrong()
+        }
+        if session.allAnswered {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { finish() }
+        }
+    }
+
+    private func next() {
+        Feedback.swipe()
+        withAnimation { _ = session.next() }
+    }
+
+    private func prev() {
+        Feedback.swipe()
+        withAnimation { _ = session.previous() }
+    }
+
+    private func finish() {
+        if session.answeredCount == 0 && !session.recite {
+            presentationMode.wrappedValue.dismiss()
+            return
+        }
+        Feedback.complete()
+        showSummary = true
+    }
+}
+
+struct LiteQuestionContent: View {
+    @ObservedObject var session: QuizSession
+    @EnvironmentObject private var store: QuizStore
+    let onTap: (String) -> Void
+    let onSubmit: () -> Void
+    let onAI: () -> Void
+
+    var body: some View {
+        let q = session.current
+        let ref = session.currentRef
+        let reveal = session.revealCurrent
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(q.type.title)
+                    .font(.caption)
+                    .bold()
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(LiteColor.accent))
+                if let c = q.chapter {
+                    Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if let w = store.wrongEntry(ref) {
+                    Text("已错 \(w.wrongCount) 次").font(.caption).foregroundColor(LiteColor.wrong)
+                }
+            }
+            Text(q.stem)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: img).resizable().scaledToFit()
+            }
+
+            ForEach(q.options) { opt in
+                LiteOptionRow(option: opt, state: session.optionState(opt.key)) {
+                    onTap(opt.key)
+                }
+            }
+
+            if q.type == .multiple && !reveal {
+                Button(action: onSubmit) {
+                    Text("提交答案")
+                        .bold()
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(RoundedRectangle(cornerRadius: 12).fill(session.currentPending.isEmpty ? Color.gray : LiteColor.accent))
+                }
+                .disabled(session.currentPending.isEmpty)
+            }
+
+            if reveal {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let r = session.currentResult {
+                        Text(r ? "✅ 回答正确" : "❌ 回答错误，已加入错题本")
+                            .font(.headline)
+                            .foregroundColor(r ? LiteColor.correct : LiteColor.wrong)
+                    }
+                    Text("正确答案：\(q.answerDisplay)")
+                        .foregroundColor(LiteColor.correct)
+                    if session.currentResult == false {
+                        Text("你的答案：\(q.display(for: session.currentUserAnswer))")
+                            .foregroundColor(LiteColor.wrong)
+                    }
+                    if let e = q.explanation, !e.isEmpty {
+                        Divider()
+                        Text("解析").font(.subheadline).bold()
+                        Text(e).font(.body).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
+
+                Button(action: onAI) {
+                    HStack {
+                        Image(systemName: "sparkles")
+                        Text(store.cachedAI(ref) == nil ? "AI 讲解" : "查看 AI 讲解")
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.purple))
+                }
+            }
+        }
+    }
+}
+
+struct LiteOptionRow: View {
+    let option: QOption
+    let state: OptionState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(option.key)
+                    .bold()
+                    .foregroundColor(state == .normal ? .primary : .white)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(badge))
+                Text(option.text)
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(border, lineWidth: state == .normal ? 1 : 2))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var badge: Color {
+        switch state {
+        case .normal: return Color(UIColor.tertiarySystemFill)
+        case .selected: return LiteColor.accent
+        case .correct, .missed: return LiteColor.correct
+        case .wrong: return LiteColor.wrong
+        }
+    }
+
+    private var fill: Color {
+        switch state {
+        case .normal: return Color(UIColor.secondarySystemBackground)
+        case .selected: return LiteColor.accent.opacity(0.12)
+        case .correct: return LiteColor.correct.opacity(0.15)
+        case .missed: return LiteColor.correct.opacity(0.08)
+        case .wrong: return LiteColor.wrong.opacity(0.15)
+        }
+    }
+
+    private var border: Color {
+        switch state {
+        case .normal: return Color(UIColor.separator)
+        case .selected: return LiteColor.accent
+        case .correct, .missed: return LiteColor.correct
+        case .wrong: return LiteColor.wrong
+        }
+    }
+}
+
+struct LiteAnswerSheet: View {
+    @ObservedObject var session: QuizSession
+    let onPick: (Int) -> Void
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
+                    ForEach(0..<session.count, id: \.self) { i in
+                        Button(action: { onPick(i) }) {
+                            Text("\(i + 1)")
+                                .bold()
+                                .foregroundColor(session.results[i] == nil ? .primary : .white)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(color(i)))
+                                .overlay(Circle().stroke(LiteColor.accent, lineWidth: i == session.index ? 2 : 0))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding()
+            }
+            .navigationBarTitle(Text("答题卡（\(session.answeredCount)/\(session.count)）"), displayMode: .inline)
+        }
+    }
+
+    private func color(_ i: Int) -> Color {
+        if let r = session.results[i] { return r ? LiteColor.correct : LiteColor.wrong }
+        return Color(UIColor.tertiarySystemFill)
+    }
+}
+
+struct LiteSummaryView: View {
+    @ObservedObject var session: QuizSession
+    let onRetry: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Text(session.recite ? "背题完成" : "练习完成").font(.largeTitle).bold()
+            if !session.recite {
+                Text("\(Int(session.accuracy * 100))%")
+                    .font(.system(size: 60, weight: .heavy, design: .rounded))
+                    .foregroundColor(LiteColor.accent)
+                Text("答对 \(session.correctCount) 题 · 答错 \(session.wrongCount) 题")
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            if session.wrongCount > 0 {
+                Button(action: onRetry) {
+                    Text("重做本轮错题")
+                        .bold()
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.wrong))
+                }
+            }
+            Button(action: onClose) {
+                Text("完成")
+                    .bold()
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.accent))
+            }
+        }
+        .padding(24)
+    }
+}

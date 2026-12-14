@@ -1,0 +1,9 @@
+*.xcodeproj
+Generated/
+build/
+dist/
+DerivedData/
+.DS_Store
+__pycache__/
+*.pyc
+banks_out/

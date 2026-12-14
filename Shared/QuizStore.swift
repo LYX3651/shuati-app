@@ -1,0 +1,487 @@
+import Foundation
+import Combine
+
+/// 题库与学习数据的中心存储
+final class QuizStore: ObservableObject {
+    static let shared = QuizStore()
+
+    @Published private(set) var banks: [QuestionBank] = []
+    @Published private(set) var user = UserData()
+    @Published var importNotice: ImportNotice?
+    @Published private(set) var isImporting = false
+
+    private var bankIndex: [String: Int] = [:]
+    private var questionIndex: [String: [String: Int]] = [:]
+    private let ioQueue = DispatchQueue(label: "com.shuati.store.io", qos: .utility)
+
+    private let fm = FileManager.default
+
+    var documentsURL: URL {
+        fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    var banksURL: URL {
+        documentsURL.appendingPathComponent("Banks", isDirectory: true)
+    }
+
+    private var userDataURL: URL {
+        documentsURL.appendingPathComponent("userdata.json")
+    }
+
+    private init() {
+        try? fm.createDirectory(at: banksURL, withIntermediateDirectories: true)
+        loadUserData()
+        loadBanks()
+        seedSampleIfNeeded()
+    }
+
+    // MARK: - 加载
+
+    private func loadUserData() {
+        guard let data = try? Data(contentsOf: userDataURL),
+              let u = try? BankParser.makeDecoder().decode(UserData.self, from: data) else { return }
+        user = u
+    }
+
+    private func loadBanks() {
+        var result: [QuestionBank] = []
+        let dirs = (try? fm.contentsOfDirectory(at: banksURL, includingPropertiesForKeys: nil)) ?? []
+        for dir in dirs {
+            let file = dir.appendingPathComponent("bank.json")
+            guard let data = try? Data(contentsOf: file) else { continue }
+            if var bank = try? BankParser.parse(data: data, fallbackTitle: dir.lastPathComponent) {
+                bank.id = dir.lastPathComponent
+                result.append(bank)
+            }
+        }
+        result.sort { ($0.importedAt ?? .distantPast) > ($1.importedAt ?? .distantPast) }
+        setBanks(result)
+    }
+
+    private func setBanks(_ list: [QuestionBank]) {
+        banks = list
+        bankIndex = [:]
+        questionIndex = [:]
+        for (i, b) in list.enumerated() {
+            bankIndex[b.id] = i
+            var qi: [String: Int] = [:]
+            for (j, q) in b.questions.enumerated() { qi[q.id] = j }
+            questionIndex[b.id] = qi
+        }
+    }
+
+    private func seedSampleIfNeeded() {
+        let key = "didSeedSampleBank"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard banks.isEmpty, let data = SampleBank.json.data(using: .utf8),
+              var bank = try? BankParser.parse(data: data, fallbackTitle: "示例题库") else { return }
+        bank.importedAt = Date()
+        let dir = banksURL.appendingPathComponent(bank.id, isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let encoded = try? BankParser.makeEncoder().encode(bank) {
+            try? encoded.write(to: dir.appendingPathComponent("bank.json"), options: .atomic)
+        }
+        setBanks([bank] + banks)
+    }
+
+    // MARK: - 保存
+
+    private func saveUser() {
+        let snapshot = user
+        let url = userDataURL
+        ioQueue.async {
+            if let data = try? BankParser.makeEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
+        }
+    }
+
+    // MARK: - 查询
+
+    func bank(_ id: String) -> QuestionBank? {
+        guard let i = bankIndex[id], i < banks.count else { return nil }
+        return banks[i]
+    }
+
+    func question(_ ref: QRef) -> Question? {
+        guard let b = bank(ref.bankId), let qi = questionIndex[ref.bankId]?[ref.questionId], qi < b.questions.count else { return nil }
+        return b.questions[qi]
+    }
+
+    func imageURL(for question: Question, bankId: String) -> URL? {
+        guard let path = question.image, !path.isEmpty else { return nil }
+        let url = banksURL.appendingPathComponent(bankId, isDirectory: true).appendingPathComponent(path)
+        return fm.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func refs(for bankId: String) -> [QRef] {
+        bank(bankId)?.questions.map { QRef(bankId: bankId, questionId: $0.id) } ?? []
+    }
+
+    func isFavorite(_ ref: QRef) -> Bool { user.favorites[ref.key] != nil }
+    func isWrong(_ ref: QRef) -> Bool { user.wrong[ref.key] != nil }
+    func wrongEntry(_ ref: QRef) -> WrongEntry? { user.wrong[ref.key] }
+    func record(_ ref: QRef) -> AnswerRecord? { user.records[ref.key] }
+
+    func wrongRefs(bankId: String? = nil) -> [QRef] {
+        user.wrong
+            .sorted { $0.value.lastWrong > $1.value.lastWrong }
+            .compactMap { QRef(key: $0.key) }
+            .filter { (bankId == nil || $0.bankId == bankId) && question($0) != nil }
+    }
+
+    func favoriteRefs(bankId: String? = nil) -> [QRef] {
+        user.favorites
+            .sorted { $0.value > $1.value }
+            .compactMap { QRef(key: $0.key) }
+            .filter { (bankId == nil || $0.bankId == bankId) && question($0) != nil }
+    }
+
+    func stats(for bankId: String) -> BankStats {
+        guard let b = bank(bankId) else { return BankStats(total: 0, answered: 0, correct: 0, wrongBook: 0, favorites: 0) }
+        var answered = 0
+        var correct = 0
+        for q in b.questions {
+            if let r = user.records[QRef(bankId: bankId, questionId: q.id).key] {
+                answered += 1
+                if r.correct { correct += 1 }
+            }
+        }
+        return BankStats(total: b.questions.count,
+                         answered: answered,
+                         correct: correct,
+                         wrongBook: wrongRefs(bankId: bankId).count,
+                         favorites: favoriteRefs(bankId: bankId).count)
+    }
+
+    var totalQuestions: Int { banks.reduce(0) { $0 + $1.questions.count } }
+    var wrongCount: Int { wrongRefs().count }
+    var favoriteCount: Int { favoriteRefs().count }
+
+    var overallAccuracy: Double {
+        let rs = user.records.values
+        guard !rs.isEmpty else { return 0 }
+        let attempts = rs.reduce(0) { $0 + $1.attempts }
+        let correct = rs.reduce(0) { $0 + $1.correctCount }
+        return attempts == 0 ? 0 : Double(correct) / Double(attempts)
+    }
+
+    var todayCount: Int { user.daily[QuizStore.dayKey(Date())] ?? 0 }
+    var todayCorrect: Int { user.dailyCorrect[QuizStore.dayKey(Date())] ?? 0 }
+
+    var streakDays: Int {
+        var day = Date()
+        var count = 0
+        if (user.daily[QuizStore.dayKey(day)] ?? 0) == 0 {
+            day = Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        while (user.daily[QuizStore.dayKey(day)] ?? 0) > 0 {
+            count += 1
+            guard let prev = Calendar.current.date(byAdding: .day, value: -1, to: day) else { break }
+            day = prev
+        }
+        return count
+    }
+
+    /// 最近 7 天每日做题数（从旧到新）
+    var lastSevenDays: [(label: String, count: Int)] {
+        let f = DateFormatter()
+        f.dateFormat = "E"
+        f.locale = Locale(identifier: "zh_CN")
+        return (0..<7).reversed().map { offset in
+            let d = Calendar.current.date(byAdding: .day, value: -offset, to: Date()) ?? Date()
+            return (f.string(from: d), user.daily[QuizStore.dayKey(d)] ?? 0)
+        }
+    }
+
+    static func dayKey(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    // MARK: - 修改
+
+    func recordAnswer(_ ref: QRef, selected: [String], correct: Bool) {
+        var u = user
+        let now = Date()
+        var r = u.records[ref.key] ?? AnswerRecord(selected: [], correct: false, date: now, attempts: 0, correctCount: 0)
+        r.selected = selected
+        r.correct = correct
+        r.date = now
+        r.attempts += 1
+        if correct { r.correctCount += 1 }
+        u.records[ref.key] = r
+
+        if correct {
+            if var w = u.wrong[ref.key] {
+                w.streak += 1
+                let threshold = SettingsStore.shared.autoRemoveThreshold
+                if threshold > 0 && w.streak >= threshold {
+                    u.wrong[ref.key] = nil
+                } else {
+                    u.wrong[ref.key] = w
+                }
+            }
+        } else {
+            var w = u.wrong[ref.key] ?? WrongEntry(wrongCount: 0, streak: 0, lastWrong: now, lastSelected: [])
+            w.wrongCount += 1
+            w.streak = 0
+            w.lastWrong = now
+            w.lastSelected = selected
+            u.wrong[ref.key] = w
+        }
+
+        let day = QuizStore.dayKey(now)
+        u.daily[day, default: 0] += 1
+        if correct { u.dailyCorrect[day, default: 0] += 1 }
+        user = u
+        saveUser()
+    }
+
+    @discardableResult
+    func toggleFavorite(_ ref: QRef) -> Bool {
+        if user.favorites[ref.key] != nil {
+            user.favorites[ref.key] = nil
+        } else {
+            user.favorites[ref.key] = Date()
+        }
+        saveUser()
+        return user.favorites[ref.key] != nil
+    }
+
+    func addToWrong(_ ref: QRef) {
+        guard user.wrong[ref.key] == nil else { return }
+        user.wrong[ref.key] = WrongEntry(wrongCount: 1, streak: 0, lastWrong: Date(), lastSelected: [])
+        saveUser()
+    }
+
+    func removeWrong(_ ref: QRef) {
+        user.wrong[ref.key] = nil
+        saveUser()
+    }
+
+    func clearWrong(bankId: String? = nil) {
+        if let id = bankId {
+            user.wrong = user.wrong.filter { QRef(key: $0.key)?.bankId != id }
+        } else {
+            user.wrong = [:]
+        }
+        saveUser()
+    }
+
+    func clearFavorites(bankId: String? = nil) {
+        if let id = bankId {
+            user.favorites = user.favorites.filter { QRef(key: $0.key)?.bankId != id }
+        } else {
+            user.favorites = [:]
+        }
+        saveUser()
+    }
+
+    func resetProgress(bankId: String) {
+        var u = user
+        u.records = u.records.filter { QRef(key: $0.key)?.bankId != bankId }
+        u.sequence[bankId] = nil
+        user = u
+        saveUser()
+    }
+
+    func resetAllRecords() {
+        var u = user
+        u.records = [:]
+        u.sequence = [:]
+        u.daily = [:]
+        u.dailyCorrect = [:]
+        user = u
+        saveUser()
+    }
+
+    func sequenceIndex(bankId: String) -> Int { user.sequence[bankId] ?? 0 }
+
+    func setSequenceIndex(_ i: Int, bankId: String) {
+        guard user.sequence[bankId] != i else { return }
+        user.sequence[bankId] = i
+        saveUser()
+    }
+
+    func cachedAI(_ ref: QRef) -> String? { user.aiCache[ref.key] }
+
+    func setCachedAI(_ text: String?, for ref: QRef) {
+        user.aiCache[ref.key] = text
+        saveUser()
+    }
+
+    func deleteBank(_ id: String) {
+        try? fm.removeItem(at: banksURL.appendingPathComponent(id, isDirectory: true))
+        var u = user
+        let keep: (String) -> Bool = { QRef(key: $0)?.bankId != id }
+        u.records = u.records.filter { keep($0.key) }
+        u.wrong = u.wrong.filter { keep($0.key) }
+        u.favorites = u.favorites.filter { keep($0.key) }
+        u.aiCache = u.aiCache.filter { keep($0.key) }
+        u.sequence[id] = nil
+        user = u
+        saveUser()
+        setBanks(banks.filter { $0.id != id })
+    }
+
+    func renameBank(_ id: String, title: String) {
+        guard var b = bank(id) else { return }
+        b.title = title
+        writeBank(b)
+        setBanks(banks.map { $0.id == id ? b : $0 })
+    }
+
+    private func writeBank(_ bank: QuestionBank) {
+        let dir = banksURL.appendingPathComponent(bank.id, isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? BankParser.makeEncoder().encode(bank) {
+            try? data.write(to: dir.appendingPathComponent("bank.json"), options: .atomic)
+        }
+    }
+
+    // MARK: - 会话
+
+    func makeSession(bankId: String?, mode: QuizMode, recite: Bool = false, refs customRefs: [QRef]? = nil) -> QuizSession? {
+        var refs: [QRef] = []
+        var startIndex = 0
+        switch mode {
+        case .sequential:
+            guard let id = bankId else { return nil }
+            refs = self.refs(for: id)
+            startIndex = min(sequenceIndex(bankId: id), max(refs.count - 1, 0))
+        case .random:
+            if let id = bankId { refs = self.refs(for: id) } else { refs = banks.flatMap { self.refs(for: $0.id) } }
+            refs.shuffle()
+        case .chapter(let c):
+            guard let id = bankId, let b = bank(id) else { return nil }
+            refs = b.questions.filter { $0.chapter == c }.map { QRef(bankId: id, questionId: $0.id) }
+        case .wrong:
+            refs = wrongRefs(bankId: bankId)
+        case .favorites:
+            refs = favoriteRefs(bankId: bankId)
+        case .custom:
+            refs = (customRefs ?? []).filter { question($0) != nil }
+        }
+        guard !refs.isEmpty else { return nil }
+        let title: String
+        if case .chapter(let c) = mode {
+            title = c
+        } else if let id = bankId, let b = bank(id) {
+            title = mode == .sequential || mode == .random ? b.title : "\(b.title) · \(mode.title)"
+        } else {
+            title = mode.title
+        }
+        return QuizSession(store: self, title: title, mode: mode, bankId: bankId, refs: refs, startIndex: startIndex, recite: recite)
+    }
+
+    // MARK: - 导入
+
+    func importFiles(_ urls: [URL], completion: (([QuestionBank]) -> Void)? = nil) {
+        guard !urls.isEmpty else { return }
+        isImporting = true
+        let banksURL = self.banksURL
+        ioQueue.async {
+            var imported: [QuestionBank] = []
+            var errors: [String] = []
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    imported += try QuizStore.importFile(url, banksURL: banksURL)
+                } catch {
+                    errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
+                }
+                // 清理系统放入 Inbox 的副本
+                if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+            }
+            DispatchQueue.main.async {
+                self.isImporting = false
+                if !imported.isEmpty {
+                    let ids = Set(imported.map { $0.id })
+                    var list = self.banks.filter { !ids.contains($0.id) }
+                    list.insert(contentsOf: imported, at: 0)
+                    self.setBanks(list)
+                }
+                let total = imported.reduce(0) { $0 + $1.questions.count }
+                if errors.isEmpty {
+                    self.importNotice = ImportNotice(success: true,
+                                                     title: "导入成功",
+                                                     message: "已导入 \(imported.count) 个题库，共 \(total) 道题")
+                } else {
+                    let ok = imported.isEmpty ? "" : "成功导入 \(imported.count) 个题库（\(total) 题）。\n"
+                    self.importNotice = ImportNotice(success: !imported.isEmpty,
+                                                     title: imported.isEmpty ? "导入失败" : "部分导入成功",
+                                                     message: ok + errors.joined(separator: "\n"))
+                }
+                if !imported.isEmpty { Feedback.complete() } else { Feedback.wrong() }
+                completion?(imported)
+            }
+        }
+    }
+
+    private static func importFile(_ url: URL, banksURL: URL) throws -> [QuestionBank] {
+        let fm = FileManager.default
+        let ext = url.pathExtension.lowercased()
+        let baseName = url.deletingPathExtension().lastPathComponent
+
+        if ext == "json" {
+            let data = try Data(contentsOf: url)
+            var bank = try BankParser.parse(data: data, fallbackTitle: baseName)
+            bank.importedAt = Date()
+            try save(bank, assetsFrom: nil, banksURL: banksURL)
+            return [bank]
+        }
+
+        // 解压 ZIP
+        let temp = fm.temporaryDirectory.appendingPathComponent("import-" + UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: temp) }
+        try MiniZip.extract(zipURL: url, to: temp)
+
+        var jsonFiles: [URL] = []
+        if let e = fm.enumerator(at: temp, includingPropertiesForKeys: nil) {
+            for case let f as URL in e where f.pathExtension.lowercased() == "json" {
+                jsonFiles.append(f)
+            }
+        }
+        // 优先 bank.json
+        let preferred = jsonFiles.filter { $0.lastPathComponent.lowercased() == "bank.json" }
+        let candidates = preferred.isEmpty ? jsonFiles : preferred
+        guard !candidates.isEmpty else {
+            throw NSError(domain: "Import", code: 1, userInfo: [NSLocalizedDescriptionKey: "压缩包中没有找到题库 JSON 文件"])
+        }
+
+        var result: [QuestionBank] = []
+        var lastError: Error?
+        for file in candidates.sorted(by: { $0.path < $1.path }) {
+            do {
+                let data = try Data(contentsOf: file)
+                let fallback = candidates.count == 1 ? baseName : file.deletingPathExtension().lastPathComponent
+                var bank = try BankParser.parse(data: data, fallbackTitle: fallback)
+                bank.importedAt = Date()
+                try save(bank, assetsFrom: file.deletingLastPathComponent(), banksURL: banksURL)
+                result.append(bank)
+            } catch {
+                lastError = error
+            }
+        }
+        if result.isEmpty, let e = lastError { throw e }
+        return result
+    }
+
+    private static func save(_ bank: QuestionBank, assetsFrom dir: URL?, banksURL: URL) throws {
+        let fm = FileManager.default
+        let dest = banksURL.appendingPathComponent(bank.id, isDirectory: true)
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        if let dir = dir {
+            let items = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            for item in items where item.pathExtension.lowercased() != "json" {
+                try? fm.copyItem(at: item, to: dest.appendingPathComponent(item.lastPathComponent))
+            }
+        }
+        let data = try BankParser.makeEncoder().encode(bank)
+        try data.write(to: dest.appendingPathComponent("bank.json"), options: .atomic)
+    }
+}

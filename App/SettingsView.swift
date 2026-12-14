@@ -1,0 +1,297 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @EnvironmentObject private var store: QuizStore
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var showImporter = false
+    @State private var confirmAction: DangerAction?
+    @State private var showFormat = false
+
+    enum DangerAction: Identifiable {
+        case clearWrong, clearFavorites, clearRecords, clearAI
+        var id: Int { hashValue }
+        var title: String {
+            switch self {
+            case .clearWrong: return "清空全部错题"
+            case .clearFavorites: return "清空全部收藏"
+            case .clearRecords: return "清空全部做题记录"
+            case .clearAI: return "清空 AI 讲解缓存"
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink {
+                        AISettingsView()
+                    } label: {
+                        SettingRow(icon: "sparkles", color: Theme.violet, title: "AI 讲解接口",
+                                   detail: settings.aiConfigured ? settings.aiModel : "未配置")
+                    }
+                } header: {
+                    Text("AI")
+                }
+
+                Section {
+                    Toggle(isOn: $settings.soundEnabled) {
+                        SettingRow(icon: "speaker.wave.2.fill", color: Theme.pink, title: "答题音效")
+                    }
+                    Toggle(isOn: $settings.hapticsEnabled) {
+                        SettingRow(icon: "iphone.radiowaves.left.and.right", color: Theme.cyan, title: "触感反馈")
+                    }
+                    Toggle(isOn: $settings.autoNextOnCorrect) {
+                        SettingRow(icon: "forward.fill", color: Theme.correct, title: "答对自动下一题")
+                    }
+                    Picker(selection: $settings.autoRemoveThreshold) {
+                        Text("不自动移出").tag(0)
+                        Text("答对 1 次").tag(1)
+                        Text("连续答对 2 次").tag(2)
+                        Text("连续答对 3 次").tag(3)
+                        Text("连续答对 5 次").tag(5)
+                    } label: {
+                        SettingRow(icon: "checkmark.arrow.trianglehead.counterclockwise", color: Theme.wrong, title: "错题自动移出")
+                    }
+                } header: {
+                    Text("练习")
+                }
+                .tint(Theme.accent)
+
+                Section {
+                    ForEach(store.banks) { b in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(b.title).lineLimit(1)
+                                Text("\(b.questions.count) 题").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .onDelete { idx in
+                        let ids = idx.map { store.banks[$0].id }
+                        ids.forEach { store.deleteBank($0) }
+                    }
+                    Button {
+                        showImporter = true
+                    } label: {
+                        SettingRow(icon: "square.and.arrow.down.fill", color: Theme.accent, title: "导入题库（.zip / .json）")
+                    }
+                    Button {
+                        showFormat = true
+                    } label: {
+                        SettingRow(icon: "doc.text.fill", color: .gray, title: "题库格式说明")
+                    }
+                } header: {
+                    Text("题库管理")
+                } footer: {
+                    Text("左滑可删除题库。也可在「文件」或微信中选择题库文件，用本应用打开即可一键导入。")
+                }
+
+                Section {
+                    ForEach([DangerAction.clearWrong, .clearFavorites, .clearRecords, .clearAI]) { a in
+                        Button(role: .destructive) { confirmAction = a } label: {
+                            Text(a.title)
+                        }
+                    }
+                } header: {
+                    Text("数据")
+                }
+
+                Section {
+                    HStack {
+                        Text("版本")
+                        Spacer()
+                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("题目总数")
+                        Spacer()
+                        Text("\(store.totalQuestions)").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AuroraBackground(speed: 0.2))
+            .navigationTitle("设置")
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.zip, .json], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { store.importFiles(urls) }
+            }
+            .sheet(isPresented: $showFormat) { FormatHelpView() }
+            .confirmationDialog(confirmAction?.title ?? "", isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } }), titleVisibility: .visible) {
+                Button("确认清空", role: .destructive) {
+                    guard let a = confirmAction else { return }
+                    switch a {
+                    case .clearWrong: store.clearWrong()
+                    case .clearFavorites: store.clearFavorites()
+                    case .clearRecords: store.resetAllRecords()
+                    case .clearAI:
+                        for key in store.user.aiCache.keys {
+                            if let r = QRef(key: key) { store.setCachedAI(nil, for: r) }
+                        }
+                    }
+                    Feedback.tap()
+                }
+            } message: {
+                Text("此操作不可撤销")
+            }
+        }
+    }
+}
+
+struct SettingRow: View {
+    let icon: String
+    let color: Color
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color.gradient))
+            Text(title).foregroundStyle(.primary)
+            if let d = detail {
+                Spacer()
+                Text(d).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+struct AISettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var showKey = false
+    @State private var testing = false
+    @State private var testResult: (Bool, String)?
+
+    var body: some View {
+        Form {
+            Section {
+                Menu {
+                    ForEach(AIPreset.all) { p in
+                        Button(p.name) {
+                            Feedback.select()
+                            withAnimation { settings.apply(p) }
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Label("快速选择服务商", systemImage: "wand.and.stars")
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("支持所有 OpenAI 兼容接口（/chat/completions）。选择预设后再填写自己的 API Key 即可。")
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("API 地址").font(.caption).foregroundStyle(.secondary)
+                    TextField("https://api.example.com/v1", text: $settings.aiBaseURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("API Key").font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Group {
+                            if showKey {
+                                TextField("sk-...", text: $settings.aiKey)
+                            } else {
+                                SecureField("sk-...", text: $settings.aiKey)
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        Button {
+                            showKey.toggle()
+                        } label: {
+                            Image(systemName: showKey ? "eye.slash" : "eye").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("模型名称").font(.caption).foregroundStyle(.secondary)
+                    TextField("例如 deepseek-chat", text: $settings.aiModel)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("温度（创造性）").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(String(format: "%.1f", settings.aiTemperature)).font(.caption.monospacedDigit())
+                    }
+                    Slider(value: $settings.aiTemperature, in: 0...1.5, step: 0.1)
+                        .tint(Theme.violet)
+                }
+            } header: {
+                Text("接口配置")
+            } footer: {
+                Text("API Key 仅保存在本机钥匙串中，只会发送到你填写的 API 地址。")
+            }
+
+            Section {
+                Button {
+                    test()
+                } label: {
+                    HStack {
+                        Label("测试连接", systemImage: "bolt.horizontal.circle.fill")
+                        Spacer()
+                        if testing { ProgressView() }
+                    }
+                }
+                .disabled(testing || !settings.aiConfigured)
+                if let r = testResult {
+                    Label(r.1, systemImage: r.0 ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(r.0 ? Theme.correct : Theme.wrong)
+                        .font(.subheadline)
+                        .transition(.opacity)
+                }
+            }
+
+            Section {
+                TextEditor(text: $settings.aiSystemPrompt)
+                    .frame(minHeight: 120)
+                Button("恢复默认提示词") {
+                    settings.aiSystemPrompt = SettingsStore.defaultSystemPrompt
+                }
+            } header: {
+                Text("系统提示词")
+            } footer: {
+                Text("可以自定义 AI 老师的讲解风格，例如“请结合法条讲解”或“用通俗的比喻讲解”。")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(AuroraBackground(speed: 0.2))
+        .navigationTitle("AI 讲解接口")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func test() {
+        testing = true
+        testResult = nil
+        AIChatModel.testConnection(settings: settings) { result in
+            testing = false
+            withAnimation {
+                switch result {
+                case .success(let text):
+                    Feedback.correct()
+                    testResult = (true, "连接成功：\(text.prefix(40))")
+                case .failure(let e):
+                    Feedback.wrong()
+                    testResult = (false, e.localizedDescription)
+                }
+            }
+        }
+    }
+}
