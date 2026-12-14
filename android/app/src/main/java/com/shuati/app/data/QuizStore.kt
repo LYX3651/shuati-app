@@ -328,7 +328,8 @@ object QuizStore {
     }
 
     fun resetAllRecords() = updateUser {
-        sequenceOverrides.clear() it.copy(records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
+        sequenceOverrides.clear()
+        it.copy(records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
 
     fun setSequenceIndex(i: Int, bankId: String) {
         if (sequenceIndex(bankId) == i) return

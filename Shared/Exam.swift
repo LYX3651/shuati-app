@@ -237,11 +237,12 @@ final class ExamSession: ObservableObject, Identifiable {
         }
         picked.shuffle()
 
-        questions = picked.compactMap { ref in
+        let prepared: [ExamQuestion] = picked.compactMap { ref in
             guard let q = store.question(ref) else { return nil }
             return ExamSession.prepare(q, ref: ref, shuffle: config.shuffleOptions)
         }
-        guard !questions.isEmpty else { return nil }
+        guard !prepared.isEmpty else { return nil }
+        questions = prepared
         self.config = config
         let bankTitle = config.bankId.flatMap { store.bank($0)?.title } ?? "全部题库"
         title = "\(bankTitle) · 模拟考试"
