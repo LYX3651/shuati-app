@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -23,9 +26,42 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-data class ChatMessage(val role: String, val content: String, val hidden: Boolean = false, val id: Long = System.nanoTime())
+data class ChatMessage(
+    val role: String,
+    val content: String,
+    val hidden: Boolean = false,
+    val id: Long = nextId(),
+    /** 推理模型的思考过程 */
+    val reasoning: String = "",
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+    /** 界面上展示的联网搜索过程 */
+    val activities: List<ToolActivity> = emptyList()
+) {
+    fun toJson(): JSONObject {
+        val o = JSONObject().put("role", role).put("content", content)
+        if (toolCalls.isNotEmpty()) {
+            o.put("tool_calls", JSONArray().apply {
+                toolCalls.forEach {
+                    put(JSONObject().put("id", it.id).put("type", "function")
+                        .put("function", JSONObject().put("name", it.name).put("arguments", it.arguments)))
+                }
+            })
+            if (reasoning.isNotEmpty()) o.put("reasoning_content", reasoning)
+        }
+        toolCallId?.let { o.put("tool_call_id", it) }
+        return o
+    }
+}
 
-class AiException(msg: String) : Exception(msg)
+open class AiException(msg: String) : Exception(msg)
+class AiHttpException(val code: Int, msg: String) : AiException("请求失败（$code）：$msg")
+
+sealed class StreamEvent {
+    data class Content(val text: String) : StreamEvent()
+    data class Reasoning(val text: String) : StreamEvent()
+    data class Tools(val calls: List<ToolCall>) : StreamEvent()
+}
 
 /** OpenAI 兼容的流式对话 */
 object AiClient {
@@ -41,7 +77,11 @@ object AiClient {
         return if (s.endsWith("/chat/completions", true)) s else "$s/chat/completions"
     }
 
-    fun stream(messages: List<ChatMessage>, maxTokens: Int? = null): Flow<String> = flow {
+    /** 兼容旧调用：只关心正文 */
+    fun stream(messages: List<ChatMessage>, maxTokens: Int? = null): Flow<StreamEvent> =
+        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, maxTokens)
+
+    fun streamEvents(messages: JSONArray, tools: JSONArray?, maxTokens: Int? = null): Flow<StreamEvent> = flow {
         if (!Settings.aiConfigured) throw AiException("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、密钥和模型")
         val url = endpoint(Settings.aiBaseURL) ?: throw AiException("API 地址格式不正确")
         val key = Settings.aiKey.trim()
@@ -50,9 +90,11 @@ object AiClient {
             put("stream", true)
             put("temperature", Settings.aiTemperature.toDouble())
             if (maxTokens != null) put("max_tokens", maxTokens)
-            put("messages", JSONArray().apply {
-                messages.forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
-            })
+            put("messages", messages)
+            if (tools != null && tools.length() > 0) {
+                put("tools", tools)
+                put("tool_choice", "auto")
+            }
         }
         val builder = Request.Builder().url(url)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -65,11 +107,39 @@ object AiClient {
         currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
         call.execute().use { resp ->
             val src = resp.body?.source() ?: throw AiException("AI 没有返回内容")
-            if (!resp.isSuccessful) {
-                throw AiException("请求失败（${resp.code}）：${errorMessage(src.readUtf8())}")
-            }
+            if (!resp.isSuccessful) throw AiHttpException(resp.code, errorMessage(src.readUtf8()))
             var got = false
             val raw = StringBuilder()
+            val parts = sortedMapOf<Int, ToolCall>()
+
+            fun collect(calls: JSONArray) {
+                for (n in 0 until calls.length()) {
+                    val c = calls.optJSONObject(n) ?: continue
+                    val idx = if (c.has("index")) c.optInt("index") else n
+                    var p = parts[idx] ?: ToolCall("", "", "")
+                    c.optString("id").takeIf { it.isNotEmpty() && it != "null" }?.let { p = p.copy(id = it) }
+                    c.optJSONObject("function")?.let { f ->
+                        f.optString("name").takeIf { it.isNotEmpty() && it != "null" }?.let { p = p.copy(name = it) }
+                        when (val a = f.opt("arguments")) {
+                            is String -> p = p.copy(arguments = p.arguments + a)
+                            is JSONObject -> p = p.copy(arguments = p.arguments + a.toString())
+                        }
+                    }
+                    parts[idx] = p
+                }
+            }
+
+            suspend fun handle(m: JSONObject) {
+                (m.optString("reasoning_content").takeIf { it.isNotEmpty() && it != "null" }
+                    ?: m.optString("reasoning").takeIf { it.isNotEmpty() && it != "null" })?.let {
+                    got = true; emit(StreamEvent.Reasoning(it))
+                }
+                m.optJSONArray("tool_calls")?.let { got = true; collect(it) }
+                m.optString("content").takeIf { it.isNotEmpty() && it != "null" }?.let {
+                    got = true; emit(StreamEvent.Content(it))
+                }
+            }
+
             while (currentCoroutineContext().isActive) {
                 val line = src.readUtf8Line() ?: break
                 val t = line.trim()
@@ -79,29 +149,25 @@ object AiClient {
                 }
                 val payload = t.removePrefix("data:").trim()
                 if (payload == "[DONE]" || payload.isEmpty()) continue
-                val delta = runCatching {
-                    val o = JSONObject(payload)
-                    val c = o.optJSONArray("choices")?.optJSONObject(0)
-                    c?.optJSONObject("delta")?.optString("content", "")?.takeIf { it.isNotEmpty() && it != "null" }
-                        ?: c?.optJSONObject("message")?.optString("content", "")?.takeIf { it.isNotEmpty() && it != "null" }
-                }.getOrNull()
-                if (!delta.isNullOrEmpty()) {
-                    got = true
-                    emit(delta)
-                }
+                val c = runCatching { JSONObject(payload).optJSONArray("choices")?.optJSONObject(0) }.getOrNull() ?: continue
+                (c.optJSONObject("delta") ?: c.optJSONObject("message"))?.let { handle(it) }
             }
             if (!got) {
                 // 非流式返回的兼容处理
-                val content = runCatching {
-                    JSONObject(raw.toString()).optJSONArray("choices")?.optJSONObject(0)
-                        ?.optJSONObject("message")?.optString("content")
+                val m = runCatching {
+                    JSONObject(raw.toString()).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                 }.getOrNull()
-                if (!content.isNullOrEmpty()) emit(content) else throw AiException("AI 没有返回内容")
+                if (m != null) handle(m)
+                if (!got) throw AiException("AI 没有返回内容")
             }
+            val calls = parts.values.filter { it.name.isNotEmpty() }.mapIndexed { i, c ->
+                if (c.id.isEmpty()) c.copy(id = "call_${i}_${System.currentTimeMillis()}") else c
+            }
+            if (calls.isNotEmpty()) emit(StreamEvent.Tools(calls))
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun errorMessage(s: String): String = runCatching {
+    fun errorMessage(s: String): String = runCatching {
         val o = JSONObject(s)
         o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotEmpty() }
             ?: o.optString("error").takeIf { it.isNotEmpty() }
@@ -121,12 +187,23 @@ object AiClient {
         if (!userAnswer.isNullOrEmpty() && !q.isCorrect(userAnswer)) sb.append("\n另外请特别指出我选错的原因和容易混淆的地方。")
         return sb.toString()
     }
+
+    /** 发送给模型的系统提示：用户自定义提示 + 格式约定 + 联网说明 */
+    fun systemContent(tools: Boolean): String {
+        val sb = StringBuilder(Settings.aiPrompt)
+        sb.append("\n\n输出格式：使用 Markdown；数学公式用 LaTeX，行内公式写在 \$...\$ 中，独立公式写在 \$\$...\$\$ 中；对比类内容可使用 Markdown 表格；代码放在代码块中。")
+        if (tools) {
+            sb.append("\n\n今天是 ${AiTools.today()}。你可以调用 web_search 联网搜索、fetch_page 阅读网页。题目涉及较新的时事、政策、会议精神、法规或数据，或你不确定答案依据时，请先搜索核实再作答，并在回答末尾用「参考来源」列出所用链接（Markdown 链接格式）；常识性内容不必搜索。")
+        }
+        return sb.toString()
+    }
 }
 
 /** AI 讲解对话状态 */
 class AiChat(private val question: Question, private val ref: QRef, private val userAnswer: List<String>?) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    private var toolsUnsupported = false
 
     val messages = mutableStateListOf<ChatMessage>()
     var streaming by mutableStateOf(false)
@@ -135,7 +212,7 @@ class AiChat(private val question: Question, private val ref: QRef, private val 
         private set
 
     val visible: List<ChatMessage> get() = messages.filter { !it.hidden && it.role != "system" }
-    val firstAnswer: String? get() = messages.firstOrNull { it.role == "assistant" }?.content
+    val firstAnswer: String? get() = messages.firstOrNull { it.role == "assistant" && !it.hidden }?.content
 
     fun begin() {
         if (messages.isNotEmpty()) return
@@ -161,39 +238,114 @@ class AiChat(private val question: Question, private val ref: QRef, private val 
 
     fun stop() {
         job?.cancel()
+        job = null
         streaming = false
-        messages.removeAll { it.role == "assistant" && it.content.isEmpty() }
+        messages.removeAll { it.role == "assistant" && !it.hidden && it.content.isEmpty() && it.activities.isEmpty() && it.reasoning.isEmpty() }
     }
 
     fun dispose() {
         stop()
     }
 
+    private fun indexOf(id: Long) = messages.indexOfFirst { it.id == id }
+
+    private fun update(id: Long, f: (ChatMessage) -> ChatMessage) {
+        val i = indexOf(id)
+        if (i >= 0) messages[i] = f(messages[i])
+    }
+
     private fun run() {
         error = null
         streaming = true
-        val history = messages.toList()
-        val first = messages.none { it.role == "assistant" }
-        val msg = ChatMessage("assistant", "")
-        messages += msg
+        val isFirst = messages.none { it.role == "assistant" && !it.hidden }
+        val answer = ChatMessage("assistant", "")
+        messages += answer
+        val aid = answer.id
         job = scope.launch {
-            val sb = StringBuilder()
-            AiClient.stream(history)
-                .catch { e ->
-                    error = e.message ?: "请求失败"
+            var rounds = 0
+            var allowTools = true
+            try {
+                while (true) {
+                    val ai = indexOf(aid)
+                    if (ai < 0) return@launch
+                    val useTools = allowTools && !toolsUnsupported && WebSearch.isAvailable() && rounds < 4
+                    val api = JSONArray()
+                    messages.subList(0, ai).forEachIndexed { i, m ->
+                        val o = m.toJson()
+                        if (i == 0 && m.role == "system") o.put("content", AiClient.systemContent(useTools))
+                        api.put(o)
+                    }
+                    val text = StringBuilder()
+                    val reasoning = StringBuilder()
+                    var calls = emptyList<ToolCall>()
+                    try {
+                        AiClient.streamEvents(api, if (useTools) AiTools.definitions() else null).collect { ev ->
+                            when (ev) {
+                                is StreamEvent.Content -> {
+                                    text.append(ev.text)
+                                    update(aid) { it.copy(content = it.content + ev.text) }
+                                }
+                                is StreamEvent.Reasoning -> {
+                                    reasoning.append(ev.text)
+                                    update(aid) { it.copy(reasoning = it.reasoning + ev.text) }
+                                }
+                                is StreamEvent.Tools -> calls = ev.calls
+                            }
+                        }
+                    } catch (e: AiHttpException) {
+                        // 部分接口不支持 tools 参数：去掉工具重试一次
+                        if (useTools && text.isEmpty() && e.code in listOf(400, 404, 422, 500, 501)) {
+                            toolsUnsupported = true
+                            allowTools = false
+                            continue
+                        }
+                        throw e
+                    }
+                    if (useTools && calls.isNotEmpty()) {
+                        rounds++
+                        val at = indexOf(aid)
+                        if (at < 0) return@launch
+                        messages.add(at, ChatMessage("assistant", text.toString(), hidden = true, reasoning = reasoning.toString(), toolCalls = calls))
+                        val results = calls.map { c ->
+                            async {
+                                AiTools.execute(c,
+                                    onStart = { act -> update(aid) { it.copy(activities = it.activities + act) } },
+                                    onUpdate = { act -> update(aid) { m -> m.copy(activities = m.activities.map { if (it.id == act.id) act else it }) } })
+                            }
+                        }.awaitAll()
+                        val pos = indexOf(aid)
+                        if (pos < 0) return@launch
+                        calls.forEachIndexed { k, c ->
+                            messages.add(pos + k, ChatMessage("tool", results[k], hidden = true, toolCallId = c.id))
+                        }
+                        continue
+                    }
+                    break
                 }
-                .collect { delta ->
-                    sb.append(delta)
-                    val i = messages.indexOfFirst { it.id == msg.id }
-                    if (i >= 0) messages[i] = messages[i].copy(content = sb.toString())
-                }
-            streaming = false
-            val i = messages.indexOfFirst { it.id == msg.id }
-            if (sb.isEmpty()) {
-                if (i >= 0) messages.removeAt(i)
-            } else if (first && error == null) {
-                QuizStore.setCachedAI(sb.toString(), ref)
+                finish(aid, isFirst, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                finish(aid, isFirst, e.message ?: "请求失败")
             }
+        }
+    }
+
+    private fun finish(aid: Long, isFirst: Boolean, err: String?) {
+        streaming = false
+        val i = indexOf(aid)
+        if (i < 0) return
+        val m = messages[i]
+        when {
+            err != null -> {
+                error = err
+                if (m.content.isEmpty() && m.activities.isEmpty()) messages.removeAt(i)
+            }
+            m.content.isEmpty() -> {
+                error = "AI 没有返回内容"
+                if (m.activities.isEmpty()) messages.removeAt(i)
+            }
+            isFirst -> QuizStore.setCachedAI(m.content, ref)
         }
     }
 
@@ -204,7 +356,7 @@ class AiChat(private val question: Question, private val ref: QRef, private val 
                 var err: String? = null
                 AiClient.stream(listOf(ChatMessage("user", "请只回复：连接成功")), maxTokens = 20)
                     .catch { err = it.message ?: "请求失败" }
-                    .collect { sb.append(it) }
+                    .collect { if (it is StreamEvent.Content) sb.append(it.text) }
                 if (err != null) done(false, err!!) else done(true, "连接成功：" + sb.toString().take(40))
             }
         }

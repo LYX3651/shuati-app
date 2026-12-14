@@ -39,6 +39,11 @@ final class SettingsStore: ObservableObject {
     @Published var aiTemperature: Double { didSet { defaults.set(aiTemperature, forKey: "aiTemperature") } }
     @Published var aiKey: String { didSet { Keychain.set(aiKey, for: "aiKey") } }
 
+    /// 允许 AI 联网搜索
+    @Published var webSearchEnabled: Bool { didSet { defaults.set(webSearchEnabled, forKey: "webSearchEnabled") } }
+    @Published var searchEngine: SearchEngine { didSet { defaults.set(searchEngine.rawValue, forKey: "searchEngine") } }
+    @Published var searchKey: String { didSet { Keychain.set(searchKey, for: "searchKey_" + searchEngine.rawValue) } }
+
     private init() {
         let d = UserDefaults.standard
         soundEnabled = d.object(forKey: "soundEnabled") as? Bool ?? true
@@ -50,10 +55,24 @@ final class SettingsStore: ObservableObject {
         aiSystemPrompt = d.string(forKey: "aiSystemPrompt") ?? SettingsStore.defaultSystemPrompt
         aiTemperature = d.object(forKey: "aiTemperature") as? Double ?? 0.7
         aiKey = Keychain.get("aiKey") ?? ""
+        webSearchEnabled = d.object(forKey: "webSearchEnabled") as? Bool ?? true
+        let engine = SearchEngine(rawValue: d.string(forKey: "searchEngine") ?? "") ?? .bocha
+        searchEngine = engine
+        searchKey = Keychain.get("searchKey_" + engine.rawValue) ?? ""
     }
 
     var aiConfigured: Bool {
         !aiKey.trimmingCharacters(in: .whitespaces).isEmpty && !aiBaseURL.trimmingCharacters(in: .whitespaces).isEmpty && !aiModel.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// 切换搜索服务商时载入对应的 Key
+    func selectSearchEngine(_ e: SearchEngine) {
+        searchEngine = e
+        searchKey = Keychain.get("searchKey_" + e.rawValue) ?? ""
+    }
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
     }
 
     func apply(_ preset: AIPreset) {

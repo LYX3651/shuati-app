@@ -70,6 +70,10 @@ import com.shuati.app.data.AiChat
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.QuizStore
 import com.shuati.app.data.Settings
+import com.shuati.app.data.SearchEngine
+import com.shuati.app.data.WebSearch
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Search
 
 @Composable
 private fun Section(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -202,6 +206,7 @@ fun AiSettingsScreen() {
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var engineMenu by remember { mutableStateOf(false) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = C.Accent, unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
@@ -275,6 +280,39 @@ fun AiSettingsScreen() {
                         color = if (ok) C.Correct else C.Wrong,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
+                }
+            }
+            Section(
+                "联网搜索",
+                "遇到较新的时事、政策类题目时，AI 会自行决定是否联网搜索并阅读网页，回答末尾附参考来源。需要模型支持工具调用（DeepSeek、通义千问、Kimi、智谱、GPT 等均支持）。博查、Tavily 注册即送免费额度；AI 接口用智谱时，选「智谱 Web Search」可直接复用 AI 的 Key。"
+            ) {
+                SettingRow(Icons.Rounded.Language, C.Cyan, "允许 AI 联网搜索") {
+                    Switch(Settings.webSearchEnabled, { Settings.webSearchEnabled = it; Feedback.select() }, colors = SwitchDefaults.colors(checkedTrackColor = C.Accent))
+                }
+                if (Settings.webSearchEnabled) {
+                    Box {
+                        SettingRow(Icons.Rounded.Search, C.Accent, "搜索服务", Settings.searchEngine.title, onClick = { engineMenu = true })
+                        DropdownMenu(engineMenu, { engineMenu = false }, Modifier.align(Alignment.CenterEnd)) {
+                            SearchEngine.entries.forEach { e ->
+                                DropdownMenuItem(text = { Text(e.title) }, onClick = { Settings.searchEngine = e; engineMenu = false; Feedback.select() })
+                            }
+                        }
+                    }
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        OutlinedTextField(
+                            Settings.searchKey, { Settings.searchKey = it }, Modifier.fillMaxWidth(),
+                            label = { Text("搜索 API Key") }, placeholder = { Text(Settings.searchEngine.keyHint, fontSize = 13.sp) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            colors = fieldColors, shape = RoundedCornerShape(16.dp)
+                        )
+                        val ok = WebSearch.effectiveKey().isNotEmpty()
+                        Text(
+                            if (ok) "✅ 已启用：AI 会在需要时自动搜索" else "⚠️ 填写搜索 Key 后，AI 才能联网",
+                            fontSize = 12.sp, color = if (ok) C.Correct else C.Gold,
+                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                        )
+                    }
                 }
             }
             Section("系统提示词", "可以自定义 AI 老师的讲解风格，例如“请结合法条讲解”或“用通俗的比喻讲解”。") {

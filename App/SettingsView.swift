@@ -103,7 +103,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0")
                             .foregroundStyle(.secondary)
                     }
                     HStack {
@@ -257,6 +257,40 @@ struct AISettingsView: View {
                         .font(.subheadline)
                         .transition(.opacity)
                 }
+            }
+
+            Section {
+                Toggle(isOn: $settings.webSearchEnabled.animation()) {
+                    Label("允许 AI 联网搜索", systemImage: "globe")
+                }
+                .tint(Theme.accent)
+                if settings.webSearchEnabled {
+                    Picker(selection: Binding(get: { settings.searchEngine },
+                                              set: { settings.selectSearchEngine($0); Feedback.select() })) {
+                        ForEach(SearchEngine.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("搜索服务", systemImage: "magnifyingglass")
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("搜索 API Key").font(.caption).foregroundStyle(.secondary)
+                        SecureField(settings.searchEngine.keyHint, text: $settings.searchKey)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    if WebSearch.effectiveKey(settings).isEmpty {
+                        Label("填写搜索 Key 后，AI 才能联网", systemImage: "exclamationmark.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    } else {
+                        Label("已启用：AI 会在需要时自动搜索", systemImage: "checkmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.correct)
+                    }
+                }
+            } header: {
+                Text("联网搜索")
+            } footer: {
+                Text("遇到较新的时事、政策类题目时，AI 会自行决定是否联网搜索并阅读网页，回答末尾附参考来源。需要模型支持工具调用（DeepSeek、通义千问、Kimi、智谱、GPT 等均支持）。博查、Tavily 注册即送免费额度；AI 接口用智谱时，选「智谱 Web Search」可直接复用 AI 的 Key。")
             }
 
             Section {

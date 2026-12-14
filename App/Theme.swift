@@ -28,7 +28,7 @@ struct AuroraBackground: View {
     var speed: Double = 0.35
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate * speed
             ZStack {
                 MeshGradient(width: 3, height: 3, points: points(t), colors: colors)

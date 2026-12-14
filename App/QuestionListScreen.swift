@@ -320,7 +320,7 @@ struct QuestionDetailView: View {
                         if let cached = store.cachedAI(ref) {
                             VStack(alignment: .leading, spacing: 10) {
                                 Label("AI 讲解", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.violet)
-                                MarkdownText(text: cached).textSelection(.enabled)
+                                RichText(text: cached)
                             }
                             .padding(18)
                             .glassCard(24, tint: Theme.violet.opacity(0.06))

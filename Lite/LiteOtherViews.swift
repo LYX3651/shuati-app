@@ -134,7 +134,7 @@ struct LiteDetailView: View {
                         if let ai = store.cachedAI(ref) {
                             Divider()
                             Text("AI 讲解").bold().foregroundColor(.purple)
-                            Text(ai).fixedSize(horizontal: false, vertical: true)
+                            RichText(text: ai, fontSize: 16)
                         }
                         Button(action: { showAI = true }) {
                             HStack {
@@ -217,11 +217,32 @@ struct LiteAIView: View {
                                         .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.accent))
                                 }
                             } else {
-                                Text(m.content.isEmpty ? "思考中…" : LiteAIView.clean(m.content))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(12)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
+                                let live = chat.isStreaming && m.id == chat.visibleMessages.last?.id
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if !m.reasoning.isEmpty && m.content.isEmpty {
+                                        Text("深度思考中：" + String(m.reasoning.suffix(200)))
+                                            .font(.footnote)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    ForEach(m.activities) { a in
+                                        HStack(spacing: 6) {
+                                            Text(a.status == .running ? "⏳" : (a.status == .done ? (a.kind == "search" ? "🔍" : "📄") : "⚠️"))
+                                            Text((a.kind == "search" ? "搜索：" : "阅读：") + a.title + (a.detail.isEmpty ? "" : " · " + a.detail))
+                                                .font(.footnote)
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(2)
+                                        }
+                                    }
+                                    if m.content.isEmpty {
+                                        Text(m.activities.contains { $0.status == .running } ? "正在联网搜索…" : "思考中…")
+                                            .foregroundColor(.secondary)
+                                    } else {
+                                        RichText(text: m.content, streaming: live, fontSize: 16)
+                                    }
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
                             }
                         }
                         if let e = chat.errorText {
@@ -314,6 +335,20 @@ struct LiteSettingsView: View {
                     }
                 }
 
+                Section(header: Text("联网搜索"), footer: Text("AI 会在遇到较新的时事、政策类题目时自行联网搜索。需要填写搜索服务的 Key；AI 接口用智谱时选「智谱 Web Search」可留空复用。")) {
+                    Toggle("允许 AI 联网搜索", isOn: $settings.webSearchEnabled)
+                    if settings.webSearchEnabled {
+                        Picker("搜索服务", selection: Binding(get: { settings.searchEngine },
+                                                           set: { settings.selectSearchEngine($0) })) {
+                            ForEach(SearchEngine.allCases) { Text($0.title).tag($0) }
+                        }
+                        SecureField("搜索 API Key", text: $settings.searchKey)
+                        Text(WebSearch.effectiveKey(settings).isEmpty ? "未填写 Key，暂不能联网" : "已启用")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
                 Section(header: Text("系统提示词")) {
                     TextEditor(text: $settings.aiSystemPrompt)
                         .frame(minHeight: 100)
@@ -348,6 +383,14 @@ struct LiteSettingsView: View {
                     Button("清空全部错题") { confirm = .wrong }.foregroundColor(LiteColor.wrong)
                     Button("清空全部收藏") { confirm = .fav }.foregroundColor(LiteColor.wrong)
                     Button("清空做题记录") { confirm = .records }.foregroundColor(LiteColor.wrong)
+                }
+
+                Section(header: Text("关于")) {
+                    HStack {
+                        Text("版本")
+                        Spacer()
+                        Text(SettingsStore.appVersion).foregroundColor(.secondary)
+                    }
                 }
             }
             .navigationTitle("设置")

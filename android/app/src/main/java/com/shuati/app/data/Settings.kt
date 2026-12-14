@@ -37,6 +37,9 @@ object Settings {
         keyState.value = prefs.getString("aiKey", "") ?: ""
         promptState.value = prefs.getString("aiPrompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT
         temperatureState.value = prefs.getFloat("aiTemp", 0.7f)
+        webSearchState.value = prefs.getBoolean("webSearch", true)
+        engineState.value = runCatching { SearchEngine.valueOf(prefs.getString("searchEngine", "bocha") ?: "bocha") }.getOrDefault(SearchEngine.bocha)
+        searchKeyState.value = prefs.getString("searchKey_" + engineState.value.name, "") ?: ""
     }
 
     private val soundEnabledState = mutableStateOf(true)
@@ -48,6 +51,9 @@ object Settings {
     private val keyState = mutableStateOf("")
     private val promptState = mutableStateOf(DEFAULT_PROMPT)
     private val temperatureState = mutableStateOf(0.7f)
+    private val webSearchState = mutableStateOf(true)
+    private val engineState = mutableStateOf(SearchEngine.bocha)
+    private val searchKeyState = mutableStateOf("")
 
     var soundEnabled: Boolean
         get() = soundEnabledState.value
@@ -76,6 +82,21 @@ object Settings {
     var aiTemperature: Float
         get() = temperatureState.value
         set(v) { temperatureState.value = v; prefs.edit().putFloat("aiTemp", v).apply() }
+
+    /** 允许 AI 联网搜索 */
+    var webSearchEnabled: Boolean
+        get() = webSearchState.value
+        set(v) { webSearchState.value = v; prefs.edit().putBoolean("webSearch", v).apply() }
+    var searchEngine: SearchEngine
+        get() = engineState.value
+        set(v) {
+            engineState.value = v
+            prefs.edit().putString("searchEngine", v.name).apply()
+            searchKeyState.value = prefs.getString("searchKey_" + v.name, "") ?: ""
+        }
+    var searchKey: String
+        get() = searchKeyState.value
+        set(v) { searchKeyState.value = v; prefs.edit().putString("searchKey_" + engineState.value.name, v).apply() }
 
     val aiConfigured: Boolean
         get() = aiKey.isNotBlank() && aiBaseURL.isNotBlank() && aiModel.isNotBlank()

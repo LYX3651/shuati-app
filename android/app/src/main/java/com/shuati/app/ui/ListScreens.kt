@@ -295,7 +295,7 @@ fun DetailScreen(ref: QRef, wrong: Boolean) {
                         Text(" AI 讲解", fontWeight = FontWeight.Bold, color = C.Violet)
                     }
                     Spacer(Modifier.height(8.dp))
-                    SelectionContainer { MarkdownText(ai) }
+                    RichText(ai)
                 }
             }
             GlassButton(

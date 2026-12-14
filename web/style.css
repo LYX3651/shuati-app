@@ -1,0 +1,170 @@
+:root {
+  --fg: #1c1c22;
+  --fg2: rgba(28, 28, 34, 0.62);
+  --accent: #666bff;
+  --violet: #8b5cf6;
+  --pink: #ec4899;
+  --line: rgba(60, 60, 90, 0.16);
+  --soft: rgba(102, 107, 255, 0.09);
+  --codebg: rgba(30, 30, 60, 0.06);
+  --head: rgba(102, 107, 255, 0.13);
+  font-size: 17px;
+}
+html.dark {
+  --fg: #f2f2f7;
+  --fg2: rgba(242, 242, 247, 0.62);
+  --line: rgba(255, 255, 255, 0.16);
+  --soft: rgba(139, 140, 255, 0.14);
+  --codebg: rgba(255, 255, 255, 0.08);
+  --head: rgba(139, 140, 255, 0.2);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.65;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+}
+#root { padding: 1px 0; }
+#root > :first-child { margin-top: 0; }
+#root > :last-child { margin-bottom: 0; }
+
+p { margin: 0.45em 0; }
+strong { font-weight: 700; }
+a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(102, 107, 255, 0.35); }
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 1em 0 0.4em;
+  position: relative;
+}
+h1 { font-size: 1.3em; }
+h2 { font-size: 1.2em; }
+h3, h4 { font-size: 1.08em; padding-left: 12px; }
+h5, h6 { font-size: 1em; }
+h3::before, h4::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.22em;
+  bottom: 0.22em;
+  width: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--accent), var(--violet), var(--pink));
+}
+
+ul, ol { margin: 0.4em 0; padding-left: 1.4em; }
+li { margin: 0.25em 0; }
+li::marker { color: var(--accent); font-weight: 700; }
+li > p { margin: 0.2em 0; }
+
+blockquote {
+  margin: 0.6em 0;
+  padding: 0.4em 0.9em;
+  border-left: 3px solid var(--accent);
+  background: var(--soft);
+  border-radius: 0 10px 10px 0;
+  color: var(--fg2);
+}
+blockquote p { margin: 0.2em 0; }
+
+hr { border: none; height: 1px; background: var(--line); margin: 1em 0; }
+
+/* 表格：可横向滑动 */
+.tw {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.7em 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+table { border-collapse: collapse; min-width: 100%; font-size: 0.92em; line-height: 1.5; }
+th, td { padding: 7px 11px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th + th, td + td { border-left: 1px solid var(--line); }
+th { background: var(--head); font-weight: 700; white-space: nowrap; }
+td { min-width: 3.5em; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:nth-child(even) td { background: var(--soft); }
+
+/* 代码 */
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace;
+  font-size: 0.86em;
+  background: var(--codebg);
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
+}
+.code {
+  margin: 0.7em 0;
+  border-radius: 12px;
+  background: var(--codebg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 5px 12px;
+  font-size: 0.75em;
+  color: var(--fg2);
+  border-bottom: 1px solid var(--line);
+}
+.code-head .lang { font-weight: 600; text-transform: lowercase; }
+.copy {
+  font: inherit;
+  color: var(--accent);
+  background: var(--soft);
+  border: none;
+  border-radius: 8px;
+  padding: 3px 10px;
+}
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  line-height: 1.5;
+}
+pre code { background: none; padding: 0; font-size: 0.84em; white-space: pre; }
+
+/* 公式 */
+.katex { font-size: 1.08em; }
+.math-block {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.5em 0;
+  padding: 2px 0;
+}
+.math-block .katex-display { margin: 0.2em 0; }
+.katex-error { color: #e5484d; }
+
+/* 流式输出光标 */
+#root.streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: var(--violet);
+  animation: blink 1s steps(2, start) infinite;
+}
+@keyframes blink { to { visibility: hidden; } }
+
+html.compact body { line-height: 1.55; }

@@ -3,9 +3,27 @@ import Combine
 
 struct ChatMessage: Identifiable, Equatable {
     let id = UUID()
-    var role: String   // system / user / assistant
+    var role: String   // system / user / assistant / tool
     var content: String
     var hidden: Bool = false
+    /// 推理模型的思考过程
+    var reasoning: String = ""
+    var toolCalls: [ToolCall] = []
+    var toolCallId: String? = nil
+    /// 界面上展示的联网搜索过程
+    var activities: [ToolActivity] = []
+
+    var apiDict: [String: Any] {
+        var d: [String: Any] = ["role": role, "content": content]
+        if !toolCalls.isEmpty {
+            d["tool_calls"] = toolCalls.map {
+                ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments]]
+            }
+            if !reasoning.isEmpty { d["reasoning_content"] = reasoning }
+        }
+        if let t = toolCallId { d["tool_call_id"] = t }
+        return d
+    }
 }
 
 enum AIError: LocalizedError {
@@ -35,10 +53,23 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
     private var finished = false
 
     private let onDelta: (String) -> Void
+    private let onReasoning: (String) -> Void
     private let onComplete: (Error?) -> Void
+    /// 按 index 累积的工具调用（流式分片）
+    private var toolParts: [Int: ToolCall] = [:]
 
-    init(onDelta: @escaping (String) -> Void, onComplete: @escaping (Error?) -> Void) {
+    /// 本轮结束后模型请求调用的工具
+    var toolCalls: [ToolCall] {
+        toolParts.keys.sorted().compactMap { toolParts[$0] }.filter { !$0.name.isEmpty }.enumerated().map { i, c in
+            var c = c
+            if c.id.isEmpty { c.id = "call_\(i)_\(Int(Date().timeIntervalSince1970))" }
+            return c
+        }
+    }
+
+    init(onDelta: @escaping (String) -> Void, onReasoning: @escaping (String) -> Void = { _ in }, onComplete: @escaping (Error?) -> Void) {
         self.onDelta = onDelta
+        self.onReasoning = onReasoning
         self.onComplete = onComplete
     }
 
@@ -52,6 +83,10 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
     }
 
     func start(messages: [ChatMessage], settings: SettingsStore, maxTokens: Int? = nil) {
+        start(apiMessages: messages.map { $0.apiDict }, tools: nil, settings: settings, maxTokens: maxTokens)
+    }
+
+    func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, settings: SettingsStore, maxTokens: Int? = nil) {
         guard settings.aiConfigured else { finish(AIError.notConfigured); return }
         guard let url = AIStreamTask.endpoint(from: settings.aiBaseURL) else { finish(AIError.badURL); return }
 
@@ -71,9 +106,13 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
             "model": settings.aiModel.trimmingCharacters(in: .whitespacesAndNewlines),
             "stream": true,
             "temperature": settings.aiTemperature,
-            "messages": messages.map { ["role": $0.role, "content": $0.content] }
+            "messages": apiMessages
         ]
         if let m = maxTokens { body["max_tokens"] = m }
+        if let t = tools, !t.isEmpty {
+            body["tools"] = t
+            body["tool_choice"] = "auto"
+        }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         let config = URLSessionConfiguration.default
@@ -132,9 +171,10 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
             // 非流式返回的兼容处理
             if let obj = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] {
                 if let choices = obj["choices"] as? [[String: Any]],
-                   let msg = choices.first?["message"] as? [String: Any],
-                   let content = msg["content"] as? String, !content.isEmpty {
-                    emit(content)
+                   let msg = choices.first?["message"] as? [String: Any] {
+                    if let r = msg["reasoning_content"] as? String, !r.isEmpty { emitReasoning(r) }
+                    if let calls = msg["tool_calls"] as? [[String: Any]] { collectToolCalls(calls) }
+                    if let content = msg["content"] as? String, !content.isEmpty { emit(content) }
                 } else if obj["error"] != nil {
                     finish(AIError.http(statusCode, AIStreamTask.errorMessage(from: raw)))
                     return
@@ -153,11 +193,38 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         guard let data = payload.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         if let choices = obj["choices"] as? [[String: Any]], let first = choices.first {
-            if let delta = first["delta"] as? [String: Any], let content = delta["content"] as? String, !content.isEmpty {
-                emit(content)
-            } else if let msg = first["message"] as? [String: Any], let content = msg["content"] as? String, !content.isEmpty {
-                emit(content)
+            let delta = (first["delta"] as? [String: Any]) ?? (first["message"] as? [String: Any]) ?? [:]
+            if let r = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String), !r.isEmpty {
+                emitReasoning(r)
             }
+            if let calls = delta["tool_calls"] as? [[String: Any]] { collectToolCalls(calls) }
+            if let content = delta["content"] as? String, !content.isEmpty { emit(content) }
+        }
+    }
+
+    private func collectToolCalls(_ calls: [[String: Any]]) {
+        receivedDelta = true
+        for (n, c) in calls.enumerated() {
+            let idx = (c["index"] as? Int) ?? n
+            var part = toolParts[idx] ?? ToolCall(id: "", name: "", arguments: "")
+            if let id = c["id"] as? String, !id.isEmpty { part.id = id }
+            if let f = c["function"] as? [String: Any] {
+                if let name = f["name"] as? String, !name.isEmpty { part.name = name }
+                if let a = f["arguments"] as? String { part.arguments += a }
+                else if let a = f["arguments"], JSONSerialization.isValidJSONObject(a),
+                        let d = try? JSONSerialization.data(withJSONObject: a) {
+                    part.arguments += String(decoding: d, as: UTF8.self)
+                }
+            }
+            toolParts[idx] = part
+        }
+    }
+
+    private func emitReasoning(_ text: String) {
+        receivedDelta = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.finished else { return }
+            self.onReasoning(text)
         }
     }
 
@@ -196,6 +263,9 @@ final class AIChatModel: ObservableObject {
 
     private var task: AIStreamTask?
     private var ref: QRef?
+    private var runToken = UUID()
+    private var toolRounds = 0
+    private var toolsUnsupported = false
     private let settings = SettingsStore.shared
     private let store = QuizStore.shared
 
@@ -232,42 +302,131 @@ final class AIChatModel: ObservableObject {
     }
 
     func stop() {
+        runToken = UUID()
         task?.cancel()
         task = nil
         isStreaming = false
+        messages.removeAll { $0.role == "assistant" && !$0.hidden && $0.content.isEmpty && $0.activities.isEmpty && $0.reasoning.isEmpty }
     }
 
     var firstAnswer: String? {
-        messages.first(where: { $0.role == "assistant" })?.content
+        messages.first(where: { $0.role == "assistant" && !$0.hidden })?.content
     }
+
+    /// 发送给模型的系统提示：用户自定义提示 + 格式约定 + 联网说明
+    private func systemContent(tools: Bool) -> String {
+        var s = settings.aiSystemPrompt
+        s += "\n\n输出格式：使用 Markdown；数学公式用 LaTeX，行内公式写在 $...$ 中，独立公式写在 $$...$$ 中；对比类内容可使用 Markdown 表格；代码放在代码块中。"
+        if tools {
+            s += "\n\n今天是 \(AITools.today())。你可以调用 web_search 联网搜索、fetch_page 阅读网页。题目涉及较新的时事、政策、会议精神、法规或数据，或你不确定答案依据时，请先搜索核实再作答，并在回答末尾用「参考来源」列出所用链接（Markdown 链接格式）；常识性内容不必搜索。"
+        }
+        return s
+    }
+
+    private func index(of id: UUID) -> Int? { messages.firstIndex(where: { $0.id == id }) }
 
     private func run() {
         errorText = nil
         isStreaming = true
-        let history = messages
-        let isFirstAnswer = !messages.contains { $0.role == "assistant" }
+        toolRounds = 0
+        runToken = UUID()
+        let isFirstAnswer = !messages.contains { $0.role == "assistant" && !$0.hidden }
         messages.append(ChatMessage(role: "assistant", content: ""))
-        let assistantID = messages[messages.count - 1].id
+        round(assistantID: messages[messages.count - 1].id, isFirstAnswer: isFirstAnswer, token: runToken)
+    }
 
+    private func round(assistantID: UUID, isFirstAnswer: Bool, token: UUID, allowTools: Bool = true) {
+        guard token == runToken, let ai = index(of: assistantID) else { return }
+        let useTools = allowTools && !toolsUnsupported && WebSearch.isAvailable(settings) && toolRounds < 4
+        var api = messages[..<ai].map { $0.apiDict }
+        if let first = api.first, (first["role"] as? String) == "system" {
+            api[0]["content"] = systemContent(tools: useTools)
+        }
+        var roundText = ""
+        var roundReasoning = ""
+
+        var holder: AIStreamTask?
         let t = AIStreamTask(onDelta: { [weak self] delta in
-            guard let self = self, let i = self.messages.firstIndex(where: { $0.id == assistantID }) else { return }
+            guard let self = self, token == self.runToken, let i = self.index(of: assistantID) else { return }
+            roundText += delta
             self.messages[i].content += delta
+        }, onReasoning: { [weak self] r in
+            guard let self = self, token == self.runToken, let i = self.index(of: assistantID) else { return }
+            roundReasoning += r
+            self.messages[i].reasoning += r
         }, onComplete: { [weak self] error in
-            guard let self = self else { return }
-            self.isStreaming = false
-            self.task = nil
+            guard let self = self, token == self.runToken else { return }
+            let calls = holder?.toolCalls ?? []
+            holder = nil
             if let e = error {
-                self.errorText = e.localizedDescription
-                if let i = self.messages.firstIndex(where: { $0.id == assistantID }), self.messages[i].content.isEmpty {
-                    self.messages.remove(at: i)
+                // 部分接口不支持 tools 参数：去掉工具重试一次
+                if useTools, roundText.isEmpty, let ae = e as? AIError, case .http(let code, _) = ae, [400, 404, 422, 500, 501].contains(code) {
+                    self.toolsUnsupported = true
+                    self.round(assistantID: assistantID, isFirstAnswer: isFirstAnswer, token: token, allowTools: false)
+                    return
                 }
-            } else if isFirstAnswer, let r = self.ref,
-                      let i = self.messages.firstIndex(where: { $0.id == assistantID }) {
-                self.store.setCachedAI(self.messages[i].content, for: r)
+                self.finish(assistantID: assistantID, isFirstAnswer: isFirstAnswer, error: e)
+                return
             }
+            if useTools, !calls.isEmpty {
+                self.toolRounds += 1
+                self.runTools(calls, text: roundText, reasoning: roundReasoning,
+                              assistantID: assistantID, isFirstAnswer: isFirstAnswer, token: token)
+                return
+            }
+            self.finish(assistantID: assistantID, isFirstAnswer: isFirstAnswer, error: nil)
         })
+        holder = t
         task = t
-        t.start(messages: history, settings: settings)
+        t.start(apiMessages: api, tools: useTools ? AITools.definitions : nil, settings: settings)
+    }
+
+    private func runTools(_ calls: [ToolCall], text: String, reasoning: String,
+                          assistantID: UUID, isFirstAnswer: Bool, token: UUID) {
+        guard let ai = index(of: assistantID) else { return }
+        var call = ChatMessage(role: "assistant", content: text, hidden: true)
+        call.toolCalls = calls
+        call.reasoning = reasoning
+        messages.insert(call, at: ai)
+
+        var results = [String](repeating: "", count: calls.count)
+        var remaining = calls.count
+        for (n, c) in calls.enumerated() {
+            AITools.execute(c, settings: settings, start: { [weak self] act in
+                guard let self = self, token == self.runToken, let i = self.index(of: assistantID) else { return }
+                self.messages[i].activities.append(act)
+            }, update: { [weak self] act in
+                guard let self = self, token == self.runToken, let i = self.index(of: assistantID),
+                      let k = self.messages[i].activities.firstIndex(where: { $0.id == act.id }) else { return }
+                self.messages[i].activities[k] = act
+            }, completion: { [weak self] result in
+                guard let self = self, token == self.runToken else { return }
+                results[n] = result
+                remaining -= 1
+                guard remaining == 0, let ai = self.index(of: assistantID) else { return }
+                for (k, c) in calls.enumerated() {
+                    var m = ChatMessage(role: "tool", content: results[k], hidden: true)
+                    m.toolCallId = c.id
+                    self.messages.insert(m, at: ai + k)
+                }
+                self.round(assistantID: assistantID, isFirstAnswer: isFirstAnswer, token: token)
+            })
+        }
+    }
+
+    private func finish(assistantID: UUID, isFirstAnswer: Bool, error: Error?) {
+        isStreaming = false
+        task = nil
+        guard let i = index(of: assistantID) else { return }
+        if let e = error {
+            errorText = e.localizedDescription
+            if messages[i].content.isEmpty && messages[i].activities.isEmpty { messages.remove(at: i) }
+        } else if messages[i].content.isEmpty {
+            errorText = AIError.empty.localizedDescription
+            if messages[i].activities.isEmpty { messages.remove(at: i) }
+        } else if isFirstAnswer, let r = ref {
+            store.setCachedAI(messages[i].content, for: r)
+        }
     }
 
     static func prompt(for q: Question, userAnswer: [String]?) -> String {

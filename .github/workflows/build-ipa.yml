@@ -9,6 +9,7 @@ on:
       - 'Shared/**'
       - 'Resources/**'
       - 'project.yml'
+      - 'web/**'
       - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
 

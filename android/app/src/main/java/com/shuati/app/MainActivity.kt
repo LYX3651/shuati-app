@@ -17,12 +17,31 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        preferHighRefreshRate()
         Settings.init(this)
         QuizStore.init(this)
         Feedback.init(this)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             ShuatiTheme { AppRoot() }
+        }
+    }
+
+    /** 高刷屏：选择分辨率相同、刷新率最高的显示模式（部分系统默认把应用限制在 60Hz） */
+    private fun preferHighRefreshRate() {
+        runCatching {
+            val d = if (Build.VERSION.SDK_INT >= 30) display else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            d ?: return
+            val cur = d.mode
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.refreshRate > cur.refreshRate + 1f || best.modeId != cur.modeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            }
         }
     }
 

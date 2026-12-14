@@ -1,5 +1,15 @@
 package com.shuati.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Description
+import com.shuati.app.data.ToolActivity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,7 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -75,9 +84,9 @@ fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
     DisposableEffect(Unit) { onDispose { chat.dispose() } }
 
     val visible = chat.visible
-    LaunchedEffect(visible.size, visible.lastOrNull()?.content?.length) {
+    LaunchedEffect(visible.size, visible.lastOrNull()?.content?.length, visible.lastOrNull()?.activities?.size) {
         val last = listState.layoutInfo.totalItemsCount - 1
-        if (visible.isNotEmpty() && last >= 0) listState.animateScrollToItem(last)
+        if (visible.isNotEmpty() && last >= 0 && chat.streaming) listState.animateScrollToItem(last)
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -143,10 +152,31 @@ fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.AutoAwesome, null, tint = C.Violet, modifier = Modifier.size(16.dp))
                             Text(" AI 老师", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                            if (streamingThis) Text("  正在思考…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                            if (streamingThis) {
+                                val status = when {
+                                    m.activities.any { it.status == ToolActivity.RUNNING && it.kind == "search" } -> "正在联网搜索…"
+                                    m.activities.any { it.status == ToolActivity.RUNNING } -> "正在阅读网页…"
+                                    m.content.isEmpty() && m.reasoning.isNotEmpty() -> "正在深度思考…"
+                                    m.content.isEmpty() -> "正在思考…"
+                                    else -> "正在输出…"
+                                }
+                                Text("  $status", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
-                        if (m.content.isEmpty()) TypingDots() else SelectionContainer { MarkdownText(m.content) }
+                        if (m.reasoning.isNotEmpty()) {
+                            ReasoningBox(m.reasoning, live = streamingThis && m.content.isEmpty())
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        m.activities.forEach { a ->
+                            ActivityRow(a)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (m.content.isEmpty()) {
+                            if (streamingThis && m.reasoning.isEmpty()) TypingDots()
+                        } else {
+                            RichText(m.content, streaming = streamingThis)
+                        }
                     }
                 }
             }
@@ -193,6 +223,76 @@ fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(if (chat.streaming) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send, null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReasoningBox(text: String, live: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            .bounceClick(scaleTo = 0.99f) { expanded = !expanded }
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Psychology, null, tint = dim, modifier = Modifier.size(16.dp))
+            Text(if (live) " 思考中…" else " 思考过程", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = dim, modifier = Modifier.weight(1f))
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = dim, modifier = Modifier.size(18.dp))
+        }
+        if (expanded || live) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (live && !expanded) text.takeLast(400) else text,
+                fontSize = 12.sp, lineHeight = 18.sp, color = dim,
+                maxLines = if (expanded) Int.MAX_VALUE else 6
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(a: ToolActivity) {
+    var open by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Accent.copy(alpha = 0.08f))
+            .bounceClick(enabled = a.sources.isNotEmpty(), scaleTo = 0.99f) { open = !open }
+            .padding(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                when (a.status) {
+                    ToolActivity.RUNNING -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = C.Accent)
+                    ToolActivity.DONE -> Icon(if (a.kind == "search") Icons.Rounded.Search else Icons.Rounded.Description, null, tint = C.Accent, modifier = Modifier.size(16.dp))
+                    else -> Icon(Icons.Rounded.Warning, null, tint = C.Wrong, modifier = Modifier.size(16.dp))
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text((if (a.kind == "search") "搜索：" else "阅读：") + a.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (a.detail.isNotEmpty()) Text(a.detail, fontSize = 11.sp, color = dim, maxLines = 2)
+            }
+            if (a.sources.isNotEmpty()) Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = dim, modifier = Modifier.size(18.dp))
+        }
+        if (open) {
+            a.sources.forEachIndexed { i, r ->
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 26.dp, top = 6.dp)
+                        .bounceClick(scaleTo = 0.98f) {
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.url))) }
+                        }
+                ) {
+                    Text("${i + 1} ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = C.Accent)
+                    Column {
+                        Text(r.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(r.site ?: (Uri.parse(r.url).host ?: r.url), fontSize = 11.sp, color = dim, maxLines = 1)
+                    }
+                }
             }
         }
     }

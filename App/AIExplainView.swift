@@ -208,20 +208,141 @@ struct MessageBubble: View {
                         .symbolEffect(.variableColor.iterative, options: .repeating, isActive: streaming)
                     Text("AI 老师").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                     if streaming {
-                        Text("正在思考…").font(.caption).foregroundStyle(.secondary)
+                        Text(statusText).font(.caption).foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
                     }
                 }
+                if !message.reasoning.isEmpty {
+                    ReasoningView(text: message.reasoning, live: streaming && message.content.isEmpty)
+                }
+                if !message.activities.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(message.activities) { ToolActivityRow(activity: $0) }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 if message.content.isEmpty {
-                    TypingDots()
+                    if streaming && message.reasoning.isEmpty { TypingDots() }
                 } else {
-                    MarkdownText(text: message.content)
-                        .textSelection(.enabled)
+                    RichText(text: message.content, streaming: streaming)
                 }
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassCard(24)
         }
+    }
+}
+
+extension MessageBubble {
+    var statusText: String {
+        if let a = message.activities.last(where: { $0.status == .running }) {
+            return a.kind == "search" ? "正在联网搜索…" : "正在阅读网页…"
+        }
+        if message.content.isEmpty && !message.reasoning.isEmpty { return "正在深度思考…" }
+        return message.content.isEmpty ? "正在思考…" : "正在输出…"
+    }
+}
+
+/// 推理模型的思考过程（可折叠）
+struct ReasoningView: View {
+    let text: String
+    let live: Bool
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "brain.head.profile")
+                    Text(live ? "思考中…" : "思考过程")
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            if expanded || live {
+                Text(live ? String(text.suffix(400)) : text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(expanded ? nil : 6)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+}
+
+/// 联网搜索 / 读取网页的过程卡片
+struct ToolActivityRow: View {
+    let activity: ToolActivity
+    @State private var showSources = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ZStack {
+                    if activity.status == .running {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: activity.status == .done
+                              ? (activity.kind == "search" ? "magnifyingglass" : "doc.text")
+                              : "exclamationmark.triangle.fill")
+                            .foregroundStyle(activity.status == .done ? Theme.accent : Theme.wrong)
+                    }
+                }
+                .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(activity.kind == "search" ? "搜索：\(activity.title)" : "阅读：\(activity.title)")
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                    if !activity.detail.isEmpty {
+                        Text(activity.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if !activity.sources.isEmpty {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(showSources ? 180 : 0))
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !activity.sources.isEmpty else { return }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showSources.toggle() }
+            }
+            if showSources {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(activity.sources.enumerated()), id: \.offset) { i, r in
+                        if let url = URL(string: r.url) {
+                            Link(destination: url) {
+                                HStack(alignment: .top, spacing: 6) {
+                                    Text("\(i + 1)").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(r.title).font(.caption.weight(.medium)).lineLimit(1)
+                                        Text(r.site ?? url.host ?? r.url).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.leading, 26)
+                .transition(.opacity)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.opacity(0.08)))
     }
 }
 
