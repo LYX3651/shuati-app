@@ -57,10 +57,10 @@ object QuizStore {
             if (!f.exists()) return@mapNotNull null
             runCatching { BankParser.parse(f.readText(), dir.name).copy(id = dir.name) }.getOrNull()
         } ?: emptyList()
-        setBanks(list.sortedByDescending { it.importedAt })
+        applyBanks(list.sortedByDescending { it.importedAt })
     }
 
-    private fun setBanks(list: List<QuestionBank>) {
+    private fun applyBanks(list: List<QuestionBank>) {
         banks = list
         bankIndex = list.associateBy { it.id }
         questionIndex = list.associate { b -> b.id to b.questions.associateBy { it.id } }
@@ -74,7 +74,7 @@ object QuizStore {
         val bank = runCatching { BankParser.parse(SampleBank.JSON, "示例题库") }.getOrNull() ?: return
         val b = bank.copy(importedAt = System.currentTimeMillis())
         writeBank(b)
-        setBanks(listOf(b) + banks)
+        applyBanks(listOf(b) + banks)
     }
 
     private fun writeBank(b: QuestionBank) {
@@ -249,13 +249,13 @@ object QuizStore {
                 sequence = u.sequence - id
             )
         }
-        setBanks(banks.filter { it.id != id })
+        applyBanks(banks.filter { it.id != id })
     }
 
     fun renameBank(id: String, title: String) {
         val b = bank(id)?.copy(title = title) ?: return
         writeBank(b)
-        setBanks(banks.map { if (it.id == id) b else it })
+        applyBanks(banks.map { if (it.id == id) b else it })
     }
 
     // endregion
@@ -311,7 +311,7 @@ object QuizStore {
             isImporting = false
             if (imported.isNotEmpty()) {
                 val ids = imported.map { it.id }.toSet()
-                setBanks(imported + banks.filter { it.id !in ids })
+                applyBanks(imported + banks.filter { it.id !in ids })
             }
             val total = imported.sumOf { it.questions.size }
             importNotice = if (errors.isEmpty()) {

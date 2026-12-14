@@ -1,13 +1,14 @@
-# 刷题 App（iOS）
+# 刷题 App（iOS / Android）
 
-一个用于刷客观题的 iOS 应用，包含两个版本：
+一个用于刷客观题的应用，包含三个版本：
 
 | 版本 | 安装包 | 系统要求 | 界面 |
 |---|---|---|---|
 | 液态玻璃版 | `Shuati.ipa` | iOS 26+ | Liquid Glass、动态极光背景、彩纸/抖动动画、合成音效 |
 | 兼容版 | `ShuatiLite.ipa` | iOS 14+ | 原生列表风格，功能完整 |
+| 安卓版 | `Shuati.apk` | Android 7.0+ | 玻璃拟态卡片、流动背景、彩纸/抖动动画、合成音效 |
 
-两个版本可同时安装（Bundle ID 不同），共用同一套核心代码（`Shared/`）。
+两个 iOS 版本可同时安装（Bundle ID 不同），共用同一套核心代码（`Shared/`）。安卓版在 `android/` 下（Kotlin + Jetpack Compose），功能与 iOS 版一致，题库 zip 通用。
 
 ## 功能
 
@@ -28,9 +29,11 @@ Shared/      两个版本共用：模型、题库解析、ZIP 解压、存储、
 App/         液态玻璃版界面（iOS 26，SwiftUI）
 Lite/        兼容版界面（iOS 14，SwiftUI）
 Resources/   图标等资源
+android/     安卓版（Kotlin + Jetpack Compose）
 tools/       题库转换脚本（PDF → bank.json → zip）
 project.yml  XcodeGen 工程描述
 .github/workflows/build-ipa.yml  云端打包 IPA
+.github/workflows/build-apk.yml  云端打包 APK
 ```
 
 ## 打包 IPA
@@ -46,6 +49,12 @@ project.yml  XcodeGen 工程描述
 - 有开发者账号：用 Xcode 或第三方签名工具重签
 
 本地有 Mac 时也可以：`brew install xcodegen && xcodegen generate`，然后用 Xcode 打开 `Shuati.xcodeproj` 运行。
+
+## 打包 APK（安卓）
+
+修改 `android/` 后推送到 `main` 会自动运行 *Build APK*，完成后在 **Releases → android-latest** 下载 `Shuati.apk`，直接安装即可（需允许"安装未知来源应用"）。
+
+APK 使用固定的发布密钥签名，后续版本可直接覆盖安装、数据保留。密钥保存在仓库 Secrets（`KEYSTORE_B64`、`KEYSTORE_PASSWORD`）中，本地副本在 `android/signing/`（已加入 .gitignore，请妥善备份；丢失后新版本将无法覆盖安装旧版本）。
 
 ## 题库格式
 
