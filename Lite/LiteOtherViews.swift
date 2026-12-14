@@ -115,7 +115,7 @@ struct LiteDetailView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(q.type.title).font(.caption).foregroundColor(.secondary)
                         Text(q.stem).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+                        if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                             Image(uiImage: img).resizable().scaledToFit()
                         }
                         ForEach(q.options) { opt in
@@ -160,6 +160,7 @@ struct LiteDetailView: View {
                 .sheet(isPresented: $showAI) {
                     LiteAIView(question: q, ref: ref, userAnswer: mine.isEmpty ? nil : mine)
                         .environmentObject(SettingsStore.shared)
+                        .environmentObject(QuizStore.shared)
                 }
             } else {
                 Text("题目已不存在").foregroundColor(.secondary)
@@ -186,9 +187,20 @@ struct LiteDetailView: View {
 // MARK: - AI 讲解
 
 struct LiteAIView: View {
-    let question: Question
-    let ref: QRef
-    let userAnswer: [String]?
+    private let question: Question?
+    private let ref: QRef?
+    private let userAnswer: [String]?
+    private let exam: ExamRecord?
+
+    init(question: Question, ref: QRef, userAnswer: [String]?) {
+        self.question = question; self.ref = ref; self.userAnswer = userAnswer; self.exam = nil
+    }
+
+    init(exam: ExamRecord) {
+        self.question = nil; self.ref = nil; self.userAnswer = nil; self.exam = exam
+    }
+
+    @EnvironmentObject private var store: QuizStore
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.presentationMode) private var presentationMode
     @StateObject private var chat = AIChatModel()
@@ -199,7 +211,7 @@ struct LiteAIView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(question.stem)
+                        Text(question?.stem ?? exam.map { "\($0.title) · \($0.score) 分 · 答对 \($0.correctCount)/\($0.total)" } ?? "")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .lineLimit(4)
@@ -262,7 +274,7 @@ struct LiteAIView: View {
                 }
                 .padding()
             }
-            .navigationBarTitle(Text("AI 讲解"), displayMode: .inline)
+            .navigationBarTitle(Text(exam == nil ? "AI 讲解" : "AI 考试分析"), displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("关闭") { presentationMode.wrappedValue.dismiss() }
@@ -274,9 +286,22 @@ struct LiteAIView: View {
             }
         }
         .onAppear {
-            if settings.aiConfigured { chat.begin(question: question, ref: ref, userAnswer: userAnswer) }
+            if settings.aiConfigured { begin() }
         }
         .onDisappear { chat.stop() }
+    }
+
+    private func begin() {
+        if let q = question, let r = ref {
+            chat.begin(question: q, ref: r, userAnswer: userAnswer)
+        } else if let e = exam {
+            let current = store.exam(e.id) ?? e
+            let report = ExamReport(record: current, allExams: store.exams)
+            let s = store
+            chat.beginCustom(prompt: report.aiPrompt(store: store), cached: current.aiAnalysis) { text in
+                s.setExamAnalysis(text, id: e.id)
+            }
+        }
     }
 
     private func send() {

@@ -25,28 +25,41 @@ enum Theme {
 
 struct AuroraBackground: View {
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var settings = SettingsStore.shared
     var speed: Double = 0.35
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate * speed
-            ZStack {
-                MeshGradient(width: 3, height: 3, points: points(t), colors: colors)
-                // 漂浮的光斑
-                Circle()
-                    .fill(Theme.pink.opacity(scheme == .dark ? 0.35 : 0.30))
-                    .frame(width: 260, height: 260)
-                    .blur(radius: 70)
-                    .offset(x: CGFloat(cos(t * 0.8)) * 120, y: CGFloat(sin(t * 0.6)) * 220 - 120)
-                Circle()
-                    .fill(Theme.cyan.opacity(scheme == .dark ? 0.30 : 0.28))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 80)
-                    .offset(x: CGFloat(sin(t * 0.5)) * 140, y: CGFloat(cos(t * 0.7)) * 240 + 180)
+        Group {
+            if settings.animatedBackground {
+                // 背景移动缓慢，30 帧足够流畅；界面滚动与动画仍按 120Hz 刷新
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                    layer(ctx.date.timeIntervalSinceReferenceDate * speed)
+                }
+            } else {
+                layer(0.8)
             }
-            .ignoresSafeArea()
         }
         .ignoresSafeArea()
+    }
+
+    /// 用径向渐变代替实时模糊（blur 每帧都要离屏渲染，开销很大），并合并为单个图层
+    private func layer(_ t: Double) -> some View {
+        ZStack {
+            MeshGradient(width: 3, height: 3, points: points(t), colors: colors)
+            Circle()
+                .fill(RadialGradient(colors: [Theme.pink.opacity(scheme == .dark ? 0.32 : 0.28), Theme.pink.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: 210))
+                .frame(width: 420, height: 420)
+                .offset(x: CGFloat(cos(t * 0.8)) * 120, y: CGFloat(sin(t * 0.6)) * 220 - 120)
+            Circle()
+                .fill(RadialGradient(colors: [Theme.cyan.opacity(scheme == .dark ? 0.28 : 0.26), Theme.cyan.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: 240))
+                .frame(width: 480, height: 480)
+                .offset(x: CGFloat(sin(t * 0.5)) * 140, y: CGFloat(cos(t * 0.7)) * 240 + 180)
+        }
+        .drawingGroup()
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     private var colors: [Color] {

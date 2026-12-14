@@ -6,7 +6,9 @@ final class QuizStore: ObservableObject {
     static let shared = QuizStore()
 
     @Published private(set) var banks: [QuestionBank] = []
-    @Published private(set) var user = UserData()
+    @Published private(set) var user = UserData() { didSet { invalidateCaches() } }
+    /// 考试记录（新 → 旧）
+    @Published var exams: [ExamRecord] = []
     @Published var importNotice: ImportNotice?
     @Published private(set) var isImporting = false
 
@@ -15,6 +17,20 @@ final class QuizStore: ObservableObject {
     private let ioQueue = DispatchQueue(label: "com.shuati.store.io", qos: .utility)
 
     private let fm = FileManager.default
+
+    // 统计缓存：用户数据或题库变化时失效，避免每次界面刷新都重复遍历
+    private var wrongCache: [String: [QRef]] = [:]
+    private var favCache: [String: [QRef]] = [:]
+    private var statsCache: [String: BankStats] = [:]
+    private var accuracyCache: Double?
+    private var pendingSave: DispatchWorkItem?
+
+    private func invalidateCaches() {
+        wrongCache.removeAll(keepingCapacity: true)
+        favCache.removeAll(keepingCapacity: true)
+        statsCache.removeAll(keepingCapacity: true)
+        accuracyCache = nil
+    }
 
     var documentsURL: URL {
         fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -33,6 +49,9 @@ final class QuizStore: ObservableObject {
         loadUserData()
         loadBanks()
         seedSampleIfNeeded()
+        loadExams()
+        NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
+                                               object: nil, queue: .main) { [weak self] _ in self?.flushSave() }
     }
 
     // MARK: - 加载
@@ -60,6 +79,7 @@ final class QuizStore: ObservableObject {
 
     private func setBanks(_ list: [QuestionBank]) {
         banks = list
+        invalidateCaches()
         bankIndex = [:]
         questionIndex = [:]
         for (i, b) in list.enumerated() {
@@ -87,8 +107,19 @@ final class QuizStore: ObservableObject {
 
     // MARK: - 保存
 
+    /// 合并短时间内的多次修改，在后台线程编码写入，避免答题时主线程卡顿
     private func saveUser() {
-        let snapshot = user
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushSave() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    func flushSave() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        var snapshot = user
+        for (k, v) in QuizStore.sequenceOverrides { snapshot.sequence[k] = v }
         let url = userDataURL
         ioQueue.async {
             if let data = try? BankParser.makeEncoder().encode(snapshot) {
@@ -125,20 +156,49 @@ final class QuizStore: ObservableObject {
     func record(_ ref: QRef) -> AnswerRecord? { user.records[ref.key] }
 
     func wrongRefs(bankId: String? = nil) -> [QRef] {
-        user.wrong
-            .sorted { $0.value.lastWrong > $1.value.lastWrong }
-            .compactMap { QRef(key: $0.key) }
-            .filter { (bankId == nil || $0.bankId == bankId) && question($0) != nil }
+        let key = bankId ?? "*"
+        if let c = wrongCache[key] { return c }
+        let all: [QRef]
+        if let c = wrongCache["*"] {
+            all = c
+        } else {
+            all = user.wrong
+                .sorted { $0.value.lastWrong > $1.value.lastWrong }
+                .compactMap { QRef(key: $0.key) }
+                .filter { question($0) != nil }
+            wrongCache["*"] = all
+        }
+        let result = bankId == nil ? all : all.filter { $0.bankId == bankId }
+        wrongCache[key] = result
+        return result
     }
 
     func favoriteRefs(bankId: String? = nil) -> [QRef] {
-        user.favorites
-            .sorted { $0.value > $1.value }
-            .compactMap { QRef(key: $0.key) }
-            .filter { (bankId == nil || $0.bankId == bankId) && question($0) != nil }
+        let key = bankId ?? "*"
+        if let c = favCache[key] { return c }
+        let all: [QRef]
+        if let c = favCache["*"] {
+            all = c
+        } else {
+            all = user.favorites
+                .sorted { $0.value > $1.value }
+                .compactMap { QRef(key: $0.key) }
+                .filter { question($0) != nil }
+            favCache["*"] = all
+        }
+        let result = bankId == nil ? all : all.filter { $0.bankId == bankId }
+        favCache[key] = result
+        return result
     }
 
     func stats(for bankId: String) -> BankStats {
+        if let c = statsCache[bankId] { return c }
+        let s = computeStats(bankId)
+        statsCache[bankId] = s
+        return s
+    }
+
+    private func computeStats(_ bankId: String) -> BankStats {
         guard let b = bank(bankId) else { return BankStats(total: 0, answered: 0, correct: 0, wrongBook: 0, favorites: 0) }
         var answered = 0
         var correct = 0
@@ -160,11 +220,13 @@ final class QuizStore: ObservableObject {
     var favoriteCount: Int { favoriteRefs().count }
 
     var overallAccuracy: Double {
+        if let c = accuracyCache { return c }
         let rs = user.records.values
-        guard !rs.isEmpty else { return 0 }
         let attempts = rs.reduce(0) { $0 + $1.attempts }
         let correct = rs.reduce(0) { $0 + $1.correctCount }
-        return attempts == 0 ? 0 : Double(correct) / Double(attempts)
+        let v = attempts == 0 ? 0 : Double(correct) / Double(attempts)
+        accuracyCache = v
+        return v
     }
 
     var todayCount: Int { user.daily[QuizStore.dayKey(Date())] ?? 0 }
@@ -203,7 +265,19 @@ final class QuizStore: ObservableObject {
     // MARK: - 修改
 
     func recordAnswer(_ ref: QRef, selected: [String], correct: Bool) {
+        recordAnswers([(ref, selected, correct)])
+    }
+
+    /// 批量记录（考试交卷时一次性写入，只触发一次界面刷新）
+    func recordAnswers(_ list: [(QRef, [String], Bool)]) {
+        guard !list.isEmpty else { return }
         var u = user
+        for (ref, selected, correct) in list { apply(&u, ref: ref, selected: selected, correct: correct) }
+        user = u
+        saveUser()
+    }
+
+    private func apply(_ u: inout UserData, ref: QRef, selected: [String], correct: Bool) {
         let now = Date()
         var r = u.records[ref.key] ?? AnswerRecord(selected: [], correct: false, date: now, attempts: 0, correctCount: 0)
         r.selected = selected
@@ -235,8 +309,6 @@ final class QuizStore: ObservableObject {
         let day = QuizStore.dayKey(now)
         u.daily[day, default: 0] += 1
         if correct { u.dailyCorrect[day, default: 0] += 1 }
-        user = u
-        saveUser()
     }
 
     @discardableResult
@@ -283,6 +355,7 @@ final class QuizStore: ObservableObject {
         var u = user
         u.records = u.records.filter { QRef(key: $0.key)?.bankId != bankId }
         u.sequence[bankId] = nil
+        QuizStore.sequenceOverrides[bankId] = nil
         user = u
         saveUser()
     }
@@ -291,17 +364,21 @@ final class QuizStore: ObservableObject {
         var u = user
         u.records = [:]
         u.sequence = [:]
+        QuizStore.sequenceOverrides = [:]
         u.daily = [:]
         u.dailyCorrect = [:]
         user = u
         saveUser()
     }
 
-    func sequenceIndex(bankId: String) -> Int { user.sequence[bankId] ?? 0 }
+    /// 顺序练习进度不触发界面刷新（翻题时频繁变化），保存时再合并
+    private static var sequenceOverrides: [String: Int] = [:]
+
+    func sequenceIndex(bankId: String) -> Int { QuizStore.sequenceOverrides[bankId] ?? user.sequence[bankId] ?? 0 }
 
     func setSequenceIndex(_ i: Int, bankId: String) {
-        guard user.sequence[bankId] != i else { return }
-        user.sequence[bankId] = i
+        guard sequenceIndex(bankId: bankId) != i else { return }
+        QuizStore.sequenceOverrides[bankId] = i
         saveUser()
     }
 

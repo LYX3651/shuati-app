@@ -1,9 +1,17 @@
 import SwiftUI
 
+enum AISubject {
+    case question(Question, QRef, [String]?)
+    case exam(ExamRecord)
+}
+
 struct AIExplainView: View {
-    let question: Question
-    let ref: QRef
-    let userAnswer: [String]?
+    let subject: AISubject
+
+    init(question: Question, ref: QRef, userAnswer: [String]?) { subject = .question(question, ref, userAnswer) }
+    init(exam: ExamRecord) { subject = .exam(exam) }
+
+    @EnvironmentObject private var store: QuizStore
 
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
@@ -59,7 +67,7 @@ struct AIExplainView: View {
             }
             .background(AuroraBackground(speed: 0.2))
             .safeAreaInset(edge: .bottom) { inputBar }
-            .navigationTitle("AI 讲解")
+            .navigationTitle(isExam ? "AI 考试分析" : "AI 讲解")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -93,17 +101,53 @@ struct AIExplainView: View {
             }
         }
         .onAppear {
-            if settings.aiConfigured {
-                chat.begin(question: question, ref: ref, userAnswer: userAnswer)
-            }
+            if settings.aiConfigured { begin() }
         }
         .onChange(of: settings.aiConfigured) { _, ok in
-            if ok { chat.begin(question: question, ref: ref, userAnswer: userAnswer) }
+            if ok { begin() }
         }
         .onDisappear { chat.stop() }
     }
 
+    private func begin() {
+        switch subject {
+        case .question(let q, let r, let a):
+            chat.begin(question: q, ref: r, userAnswer: a)
+        case .exam(let rec):
+            let current = store.exam(rec.id) ?? rec
+            let report = ExamReport(record: current, allExams: store.exams)
+            chat.beginCustom(prompt: report.aiPrompt(store: store), cached: current.aiAnalysis) { text in
+                store.setExamAnalysis(text, id: rec.id)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var questionCard: some View {
+        switch subject {
+        case .question(let q, _, let a):
+            questionCardView(q, userAnswer: a)
+        case .exam(let rec):
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("考试分析", systemImage: "chart.bar.doc.horizontal.fill")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.violet.opacity(0.18)))
+                        .foregroundStyle(Theme.violet)
+                    Spacer()
+                    Text("\(rec.score) 分").font(.headline.weight(.heavy)).foregroundStyle(Theme.heroGradient)
+                }
+                Text(rec.title).font(.subheadline.weight(.medium))
+                Text("答对 \(rec.correctCount)/\(rec.total) · 用时 \(ExamReport.duration(rec.usedSeconds))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .glassCard(22)
+        }
+    }
+
+    private func questionCardView(_ question: Question, userAnswer: [String]?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 TypeBadge(type: question.type)
@@ -174,6 +218,8 @@ struct AIExplainView: View {
             .padding(.vertical, 8)
         }
     }
+
+    private var isExam: Bool { if case .exam = subject { return true } else { return false } }
 
     private func send() {
         let t = input

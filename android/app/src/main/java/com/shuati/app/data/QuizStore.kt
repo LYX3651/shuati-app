@@ -8,9 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.charset.Charset
@@ -30,6 +33,9 @@ object QuizStore {
         private set
     var user by mutableStateOf(UserData())
         private set
+    /** 考试记录（新 → 旧） */
+    var exams by mutableStateOf<List<ExamRecord>>(emptyList())
+        private set
     var importNotice by mutableStateOf<ImportNotice?>(null)
     var isImporting by mutableStateOf(false)
         private set
@@ -39,12 +45,35 @@ object QuizStore {
 
     private val banksDir: File get() = File(appContext.filesDir, "Banks")
     private val userFile: File get() = File(appContext.filesDir, "userdata.json")
+    private val examsFile: File get() = File(appContext.filesDir, "exams.json")
+
+    // 统计缓存：user / banks 变化时失效，避免每次重组都重复遍历排序
+    private var cacheUser: UserData? = null
+    private var cacheBanks: List<QuestionBank>? = null
+    private val wrongCache = HashMap<String, List<QRef>>()
+    private val favCache = HashMap<String, List<QRef>>()
+    private val statsCache = HashMap<String, BankStats>()
+    private var accuracyCache: Float? = null
+
+    private fun validateCache() {
+        val u = user
+        val b = banks
+        if (cacheUser !== u || cacheBanks !== b) {
+            cacheUser = u; cacheBanks = b
+            wrongCache.clear(); favCache.clear(); statsCache.clear(); accuracyCache = null
+        }
+    }
+
+    /** 顺序练习进度：翻题时频繁变化，不触发重组，保存时合并 */
+    private val sequenceOverrides = HashMap<String, Int>()
+    private var saveJob: Job? = null
 
     fun init(context: Context) {
         if (::appContext.isInitialized) return
         appContext = context.applicationContext
         banksDir.mkdirs()
         runCatching { user = json.decodeFromString(UserData.serializer(), userFile.readText()) }
+        runCatching { exams = json.decodeFromString(ListSerializer(ExamRecord.serializer()), examsFile.readText()).sortedByDescending { it.date } }
         loadBanks()
         seedSample()
     }
@@ -82,8 +111,20 @@ object QuizStore {
         File(dir, "bank.json").writeText(json.encodeToString(QuestionBank.serializer(), b))
     }
 
+    /** 合并短时间内的多次修改，后台写入，避免答题时卡顿 */
     private fun saveUser() {
-        val snapshot = user
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(600)
+            flushSave()
+        }
+    }
+
+    fun flushSave() {
+        saveJob?.cancel()
+        saveJob = null
+        if (!::appContext.isInitialized) return
+        val snapshot = user.copy(sequence = user.sequence + sequenceOverrides)
         scope.launch(io) {
             runCatching {
                 val tmp = File(userFile.parentFile, "userdata.tmp")
@@ -92,6 +133,36 @@ object QuizStore {
             }
         }
     }
+
+    private fun saveExams() {
+        val snapshot = exams
+        scope.launch(io) {
+            runCatching {
+                val tmp = File(examsFile.parentFile, "exams.tmp")
+                tmp.writeText(json.encodeToString(ListSerializer(ExamRecord.serializer()), snapshot))
+                tmp.renameTo(examsFile)
+            }
+        }
+    }
+
+    fun addExam(r: ExamRecord) {
+        exams = (listOf(r) + exams).take(200)
+        saveExams()
+    }
+
+    fun deleteExam(id: String) {
+        exams = exams.filter { it.id != id }
+        saveExams()
+    }
+
+    fun setExamAnalysis(text: String?, id: String) {
+        exams = exams.map { if (it.id == id) it.copy(aiAnalysis = text) else it }
+        saveExams()
+    }
+
+    fun exam(id: String): ExamRecord? = exams.firstOrNull { it.id == id }
+    val examAverage: Int get() = if (exams.isEmpty()) 0 else Math.round(exams.sumOf { it.score }.toFloat() / exams.size)
+    val examBest: Int get() = exams.maxOfOrNull { it.score } ?: 0
 
     private inline fun updateUser(block: (UserData) -> UserData) {
         user = block(user)
@@ -118,17 +189,34 @@ object QuizStore {
     fun record(r: QRef) = user.records[r.key]
     fun cachedAI(r: QRef) = user.aiCache[r.key]
 
-    fun wrongRefs(bankId: String? = null): List<QRef> =
-        user.wrong.entries.sortedByDescending { it.value.lastWrong }
+    fun wrongRefs(bankId: String? = null): List<QRef> {
+        validateCache()
+        val k = bankId ?: "*"
+        wrongCache[k]?.let { return it }
+        val all = wrongCache["*"] ?: user.wrong.entries.sortedByDescending { it.value.lastWrong }
             .mapNotNull { QRef.fromKey(it.key) }
-            .filter { (bankId == null || it.bankId == bankId) && question(it) != null }
+            .filter { question(it) != null }
+            .also { wrongCache["*"] = it }
+        return (if (bankId == null) all else all.filter { it.bankId == bankId }).also { wrongCache[k] = it }
+    }
 
-    fun favoriteRefs(bankId: String? = null): List<QRef> =
-        user.favorites.entries.sortedByDescending { it.value }
+    fun favoriteRefs(bankId: String? = null): List<QRef> {
+        validateCache()
+        val k = bankId ?: "*"
+        favCache[k]?.let { return it }
+        val all = favCache["*"] ?: user.favorites.entries.sortedByDescending { it.value }
             .mapNotNull { QRef.fromKey(it.key) }
-            .filter { (bankId == null || it.bankId == bankId) && question(it) != null }
+            .filter { question(it) != null }
+            .also { favCache["*"] = it }
+        return (if (bankId == null) all else all.filter { it.bankId == bankId }).also { favCache[k] = it }
+    }
 
     fun stats(bankId: String): BankStats {
+        validateCache()
+        return statsCache.getOrPut(bankId) { computeStats(bankId) }
+    }
+
+    private fun computeStats(bankId: String): BankStats {
         val b = bank(bankId) ?: return BankStats(0, 0, 0, 0, 0)
         var answered = 0
         var correct = 0
@@ -146,9 +234,11 @@ object QuizStore {
 
     val overallAccuracy: Float
         get() {
+            validateCache()
+            accuracyCache?.let { return it }
             val attempts = user.records.values.sumOf { it.attempts }
             val correct = user.records.values.sumOf { it.correctCount }
-            return if (attempts == 0) 0f else correct.toFloat() / attempts
+            return (if (attempts == 0) 0f else correct.toFloat() / attempts).also { accuracyCache = it }
         }
 
     val todayCount get() = user.daily[dayKey(System.currentTimeMillis())] ?: 0
@@ -176,13 +266,21 @@ object QuizStore {
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     fun dayKey(t: Long): String = dayFmt.format(t)
 
-    fun sequenceIndex(bankId: String) = user.sequence[bankId] ?: 0
+    fun sequenceIndex(bankId: String) = sequenceOverrides[bankId] ?: user.sequence[bankId] ?: 0
 
     // endregion
 
     // region 修改
 
-    fun recordAnswer(ref: QRef, selected: List<String>, correct: Boolean) = updateUser { u ->
+    fun recordAnswer(ref: QRef, selected: List<String>, correct: Boolean) = recordAnswers(listOf(Triple(ref, selected, correct)))
+
+    /** 批量记录（考试交卷时一次写入，只触发一次重组） */
+    fun recordAnswers(list: List<Triple<QRef, List<String>, Boolean>>) {
+        if (list.isEmpty()) return
+        updateUser { u0 -> list.fold(u0) { u, (ref, selected, correct) -> applyAnswer(u, ref, selected, correct) } }
+    }
+
+    private fun applyAnswer(u: UserData, ref: QRef, selected: List<String>, correct: Boolean): UserData {
         val now = System.currentTimeMillis()
         val old = u.records[ref.key]
         val rec = AnswerRecord(selected, correct, now, (old?.attempts ?: 0) + 1, (old?.correctCount ?: 0) + if (correct) 1 else 0)
@@ -198,7 +296,7 @@ object QuizStore {
             wrong[ref.key] = WrongEntry((w?.wrongCount ?: 0) + 1, 0, now, selected)
         }
         val day = dayKey(now)
-        u.copy(
+        return u.copy(
             records = u.records + (ref.key to rec),
             wrong = wrong,
             daily = u.daily + (day to (u.daily[day] ?: 0) + 1),
@@ -225,14 +323,17 @@ object QuizStore {
     fun clearAI() = updateUser { it.copy(aiCache = emptyMap()) }
 
     fun resetProgress(bankId: String) = updateUser { u ->
+        sequenceOverrides.remove(bankId)
         u.copy(records = u.records.filterKeys { QRef.fromKey(it)?.bankId != bankId }, sequence = u.sequence - bankId)
     }
 
-    fun resetAllRecords() = updateUser { it.copy(records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
+    fun resetAllRecords() = updateUser {
+        sequenceOverrides.clear() it.copy(records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
 
     fun setSequenceIndex(i: Int, bankId: String) {
-        if (user.sequence[bankId] == i) return
-        updateUser { it.copy(sequence = it.sequence + (bankId to i)) }
+        if (sequenceIndex(bankId) == i) return
+        sequenceOverrides[bankId] = i
+        saveUser()
     }
 
     fun setCachedAI(text: String?, ref: QRef) = updateUser {
@@ -241,6 +342,7 @@ object QuizStore {
 
     fun deleteBank(id: String) {
         File(banksDir, id).deleteRecursively()
+        sequenceOverrides.remove(id)
         val keep: (String) -> Boolean = { QRef.fromKey(it)?.bankId != id }
         updateUser { u ->
             u.copy(

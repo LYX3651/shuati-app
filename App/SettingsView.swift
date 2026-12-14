@@ -45,6 +45,9 @@ struct SettingsView: View {
                     Toggle(isOn: $settings.autoNextOnCorrect) {
                         SettingRow(icon: "forward.fill", color: Theme.correct, title: "答对自动下一题")
                     }
+                    Toggle(isOn: $settings.animatedBackground) {
+                        SettingRow(icon: "wand.and.rays", color: Theme.violet, title: "动态背景")
+                    }
                     Picker(selection: $settings.autoRemoveThreshold) {
                         Text("不自动移出").tag(0)
                         Text("答对 1 次").tag(1)
@@ -103,7 +106,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0")
+                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1")
                             .foregroundStyle(.secondary)
                     }
                     HStack {

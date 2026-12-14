@@ -50,6 +50,7 @@ struct LiteQuizView: View {
                 EmptyView().sheet(isPresented: $showAI) {
                     LiteAIView(question: session.current, ref: session.currentRef, userAnswer: session.answers[session.index])
                         .environmentObject(settings)
+                        .environmentObject(store)
                 }
             )
             .background(
@@ -181,7 +182,7 @@ struct LiteQuestionContent: View {
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                 Image(uiImage: img).resizable().scaledToFit()
             }
 

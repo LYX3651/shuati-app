@@ -200,7 +200,38 @@ object AiClient {
 }
 
 /** AI 讲解对话状态 */
-class AiChat(private val question: Question, private val ref: QRef, private val userAnswer: List<String>?) {
+class AiChat private constructor(
+    private val firstPrompt: () -> String,
+    private val loadCache: () -> String?,
+    private val saveCache: (String?) -> Unit
+) {
+    /** 题目讲解 */
+    constructor(question: Question, ref: QRef, userAnswer: List<String>?) : this(
+        { AiClient.prompt(question, userAnswer) },
+        { QuizStore.cachedAI(ref) },
+        { QuizStore.setCachedAI(it, ref) }
+    )
+
+    companion object {
+        /** 考试分析 */
+        fun forExam(examId: String) = AiChat(
+            { QuizStore.exam(examId)?.let { r -> ExamReport(r, QuizStore.exams).aiPrompt() } ?: "" },
+            { QuizStore.exam(examId)?.aiAnalysis },
+            { QuizStore.setExamAnalysis(it, examId) }
+        )
+
+        fun test(scope: CoroutineScope, done: (Boolean, String) -> Unit) {
+            scope.launch {
+                val sb = StringBuilder()
+                var err: String? = null
+                AiClient.stream(listOf(ChatMessage("user", "请只回复：连接成功")), maxTokens = 20)
+                    .catch { err = it.message ?: "请求失败" }
+                    .collect { if (it is StreamEvent.Content) sb.append(it.text) }
+                if (err != null) done(false, err!!) else done(true, "连接成功：" + sb.toString().take(40))
+            }
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var toolsUnsupported = false
@@ -217,15 +248,15 @@ class AiChat(private val question: Question, private val ref: QRef, private val 
     fun begin() {
         if (messages.isNotEmpty()) return
         messages += ChatMessage("system", Settings.aiPrompt, hidden = true)
-        messages += ChatMessage("user", AiClient.prompt(question, userAnswer), hidden = true)
-        val cached = QuizStore.cachedAI(ref)
+        messages += ChatMessage("user", firstPrompt(), hidden = true)
+        val cached = loadCache()
         if (!cached.isNullOrEmpty()) messages += ChatMessage("assistant", cached) else run()
     }
 
     fun regenerate() {
         if (streaming) return
         while (messages.size > 2) messages.removeAt(messages.size - 1)
-        QuizStore.setCachedAI(null, ref)
+        saveCache(null)
         if (messages.isEmpty()) begin() else run()
     }
 
@@ -345,20 +376,8 @@ class AiChat(private val question: Question, private val ref: QRef, private val 
                 error = "AI 没有返回内容"
                 if (m.activities.isEmpty()) messages.removeAt(i)
             }
-            isFirst -> QuizStore.setCachedAI(m.content, ref)
+            isFirst -> saveCache(m.content)
         }
     }
 
-    companion object {
-        fun test(scope: CoroutineScope, done: (Boolean, String) -> Unit) {
-            scope.launch {
-                val sb = StringBuilder()
-                var err: String? = null
-                AiClient.stream(listOf(ChatMessage("user", "请只回复：连接成功")), maxTokens = 20)
-                    .catch { err = it.message ?: "请求失败" }
-                    .collect { if (it is StreamEvent.Content) sb.append(it.text) }
-                if (err != null) done(false, err!!) else done(true, "连接成功：" + sb.toString().take(40))
-            }
-        }
-    }
 }

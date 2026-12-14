@@ -32,6 +32,8 @@ final class SettingsStore: ObservableObject {
     /// 错题连续答对多少次后自动移出错题本，0 表示不自动移出
     @Published var autoRemoveThreshold: Int { didSet { defaults.set(autoRemoveThreshold, forKey: "autoRemoveThreshold") } }
     @Published var autoNextOnCorrect: Bool { didSet { defaults.set(autoNextOnCorrect, forKey: "autoNextOnCorrect") } }
+    /// 动态背景（关闭可省电、减少卡顿）
+    @Published var animatedBackground: Bool { didSet { defaults.set(animatedBackground, forKey: "animatedBackground") } }
 
     @Published var aiBaseURL: String { didSet { defaults.set(aiBaseURL, forKey: "aiBaseURL") } }
     @Published var aiModel: String { didSet { defaults.set(aiModel, forKey: "aiModel") } }
@@ -50,6 +52,7 @@ final class SettingsStore: ObservableObject {
         hapticsEnabled = d.object(forKey: "hapticsEnabled") as? Bool ?? true
         autoRemoveThreshold = d.object(forKey: "autoRemoveThreshold") as? Int ?? 2
         autoNextOnCorrect = d.object(forKey: "autoNextOnCorrect") as? Bool ?? false
+        animatedBackground = d.object(forKey: "animatedBackground") as? Bool ?? true
         aiBaseURL = d.string(forKey: "aiBaseURL") ?? "https://api.deepseek.com/v1"
         aiModel = d.string(forKey: "aiModel") ?? "deepseek-chat"
         aiSystemPrompt = d.string(forKey: "aiSystemPrompt") ?? SettingsStore.defaultSystemPrompt

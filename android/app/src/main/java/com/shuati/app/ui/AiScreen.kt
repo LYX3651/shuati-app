@@ -66,15 +66,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuati.app.data.AiChat
+import com.shuati.app.data.ExamReport
+import com.shuati.app.data.QuizStore
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.QRef
 import com.shuati.app.data.Question
 import com.shuati.app.data.Settings
 
 @Composable
-fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
+fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: String? = null) {
     val nav = LocalNav.current
-    val chat = remember { AiChat(question, ref, answer) }
+    val chat = remember { if (examId != null) AiChat.forExam(examId) else AiChat(question!!, ref!!, answer) }
     val clipboard = LocalClipboardManager.current
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -90,7 +92,7 @@ fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        ScreenHeader("AI 讲解", back = true) {
+        ScreenHeader(if (examId != null) "AI 考试分析" else "AI 讲解", back = true) {
             CircleGlassButton(Icons.Rounded.ContentCopy, enabled = !chat.firstAnswer.isNullOrEmpty()) {
                 chat.firstAnswer?.let { clipboard.setText(AnnotatedString(it)); Feedback.tap() }
             }
@@ -102,7 +104,23 @@ fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
+            if (question == null) {
+                val r = examId?.let { QuizStore.exam(it) }
+                if (r != null) item {
+                    Column(Modifier.fillMaxWidth().glass(22.dp, C.Violet.copy(alpha = 0.06f)).padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("考试分析", color = C.Violet, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text("${r.score} 分", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Accent)
+                        }
+                        Text(r.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "答对 ${r.correctCount}/${r.total} · 用时 ${ExamReport.duration(r.usedSeconds)}", fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                }
+            } else item {
                 Column(Modifier.fillMaxWidth().glass(22.dp).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TypeBadge(question.type)

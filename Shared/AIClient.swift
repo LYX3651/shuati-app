@@ -263,6 +263,8 @@ final class AIChatModel: ObservableObject {
 
     private var task: AIStreamTask?
     private var ref: QRef?
+    /// 非题目讲解（如考试分析）的结果缓存回调
+    private var onCache: ((String?) -> Void)?
     private var runToken = UUID()
     private var toolRounds = 0
     private var toolsUnsupported = false
@@ -286,11 +288,27 @@ final class AIChatModel: ObservableObject {
         }
     }
 
+    /// 自定义对话（考试分析等）：cached 不为空时直接展示
+    func beginCustom(prompt: String, cached: String?, onCache: @escaping (String?) -> Void) {
+        guard messages.isEmpty else { return }
+        self.ref = nil
+        self.onCache = onCache
+        messages = [
+            ChatMessage(role: "system", content: settings.aiSystemPrompt, hidden: true),
+            ChatMessage(role: "user", content: prompt, hidden: true)
+        ]
+        if let c = cached, !c.isEmpty {
+            messages.append(ChatMessage(role: "assistant", content: c))
+        } else {
+            run()
+        }
+    }
+
     func regenerate() {
         guard !isStreaming else { return }
         // 保留系统提示和第一条题目消息
         messages = Array(messages.prefix(2))
-        if let r = ref { store.setCachedAI(nil, for: r) }
+        if let r = ref { store.setCachedAI(nil, for: r) } else { onCache?(nil) }
         run()
     }
 
@@ -424,8 +442,8 @@ final class AIChatModel: ObservableObject {
         } else if messages[i].content.isEmpty {
             errorText = AIError.empty.localizedDescription
             if messages[i].activities.isEmpty { messages.remove(at: i) }
-        } else if isFirstAnswer, let r = ref {
-            store.setCachedAI(messages[i].content, for: r)
+        } else if isFirstAnswer {
+            if let r = ref { store.setCachedAI(messages[i].content, for: r) } else { onCache?(messages[i].content) }
         }
     }
 

@@ -34,6 +34,8 @@ struct LiteRootView: View {
                 .tabItem { Label("刷题", systemImage: "book.fill") }
             LiteListView(isWrong: true)
                 .tabItem { Label("错题本", systemImage: "xmark.circle.fill") }
+            LiteExamHomeView()
+                .tabItem { Label("考试", systemImage: "timer") }
             LiteListView(isWrong: false)
                 .tabItem { Label("收藏", systemImage: "star.fill") }
             LiteSettingsView()

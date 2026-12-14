@@ -30,6 +30,9 @@ struct RootView: View {
                 QuestionListScreen(kind: .wrong)
             }
             .badge(store.wrongCount)
+            Tab("考试", systemImage: "timer", value: 4) {
+                ExamHomeView()
+            }
             Tab("收藏", systemImage: "star.fill", value: 2) {
                 QuestionListScreen(kind: .favorites)
             }

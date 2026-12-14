@@ -348,7 +348,7 @@ struct QuestionPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
 
-                if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+                if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFit()

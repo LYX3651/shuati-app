@@ -280,7 +280,7 @@ struct QuestionDetailView: View {
                                 .font(.title3.weight(.semibold))
                                 .lineSpacing(5)
                                 .textSelection(.enabled)
-                            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = UIImage(contentsOfFile: url.path) {
+                            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                                 Image(uiImage: img).resizable().scaledToFit()
                                     .clipShape(RoundedRectangle(cornerRadius: 14))
                             }

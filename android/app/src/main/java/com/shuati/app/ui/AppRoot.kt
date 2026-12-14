@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.HighlightOff
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shuati.app.data.ExamSession
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.QRef
 import com.shuati.app.data.Question
@@ -72,7 +74,10 @@ sealed class Screen(val key: String) {
     data class Bank(val id: String) : Screen("bank/$id")
     class Quiz(val session: QuizSession) : Screen("quiz/${System.nanoTime()}")
     data class Detail(val ref: QRef, val wrong: Boolean) : Screen("detail/${ref.key}")
-    class Ai(val question: Question, val ref: QRef, val answer: List<String>?) : Screen("ai/${System.nanoTime()}")
+    class Ai(val question: Question?, val ref: QRef?, val answer: List<String>?, val examId: String? = null) : Screen("ai/${System.nanoTime()}")
+    class ExamRun(val session: ExamSession) : Screen("exam/${System.nanoTime()}")
+    data class ExamReportScreen(val id: String, val fresh: Boolean = false) : Screen("examReport/$id")
+    data class ExamItemScreen(val examId: String, val index: Int) : Screen("examItem/$examId/$index")
     data object AiSettings : Screen("aiSettings")
     data object Format : Screen("format")
 }
@@ -119,7 +124,8 @@ fun AppRoot() {
                 targetState = nav.top,
                 transitionSpec = {
                     val fwd = nav.forward
-                    if (targetState is Screen.Quiz || initialState is Screen.Quiz || targetState is Screen.Ai || initialState is Screen.Ai) {
+                    val modal: (Screen) -> Boolean = { it is Screen.Quiz || it is Screen.Ai || it is Screen.ExamRun }
+                    if (modal(targetState) || modal(initialState)) {
                         if (fwd) (slideInVertically(spring(dampingRatio = 0.85f, stiffness = 380f)) { it / 3 } + fadeIn()) togetherWith
                             (fadeOut(tween(200)) + scaleOut(targetScale = 0.94f))
                         else (fadeIn(tween(250)) + scaleIn(initialScale = 0.94f)) togetherWith
@@ -140,7 +146,10 @@ fun AppRoot() {
                         is Screen.Bank -> BankScreen(screen.id)
                         is Screen.Quiz -> QuizScreen(screen.session)
                         is Screen.Detail -> DetailScreen(screen.ref, screen.wrong)
-                        is Screen.Ai -> AiScreen(screen.question, screen.ref, screen.answer)
+                        is Screen.Ai -> AiScreen(screen.question, screen.ref, screen.answer, screen.examId)
+                        is Screen.ExamRun -> ExamRunScreen(screen.session)
+                        is Screen.ExamReportScreen -> ExamReportScreenView(screen.id, screen.fresh)
+                        is Screen.ExamItemScreen -> ExamItemDetailScreen(screen.examId, screen.index)
                         Screen.AiSettings -> AiSettingsScreen()
                         Screen.Format -> FormatScreen()
                     }
@@ -163,7 +172,8 @@ private fun TabsScreen(nav: Navigator) {
                 when (t) {
                     0 -> HomeScreen()
                     1 -> QuestionListScreen(wrong = true)
-                    2 -> QuestionListScreen(wrong = false)
+                    2 -> ExamHomeScreen()
+                    3 -> QuestionListScreen(wrong = false)
                     else -> SettingsScreen()
                 }
             }
@@ -177,6 +187,7 @@ private fun TabBar(nav: Navigator) {
     val items = listOf(
         Triple("刷题", Icons.Rounded.MenuBook, C.Accent),
         Triple("错题本", Icons.Rounded.HighlightOff, C.Wrong),
+        Triple("考试", Icons.Rounded.Timer, C.Cyan),
         Triple("收藏", Icons.Rounded.Star, C.Gold),
         Triple("设置", Icons.Rounded.Settings, C.Violet)
     )
