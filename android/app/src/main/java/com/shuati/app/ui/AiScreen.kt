@@ -1,0 +1,214 @@
+package com.shuati.app.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shuati.app.data.AiChat
+import com.shuati.app.data.Feedback
+import com.shuati.app.data.QRef
+import com.shuati.app.data.Question
+import com.shuati.app.data.Settings
+
+@Composable
+fun AiScreen(question: Question, ref: QRef, answer: List<String>?) {
+    val nav = LocalNav.current
+    val chat = remember { AiChat(question, ref, answer) }
+    val clipboard = LocalClipboardManager.current
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val configured = Settings.aiConfigured
+
+    LaunchedEffect(configured) { if (configured) chat.begin() }
+    DisposableEffect(Unit) { onDispose { chat.dispose() } }
+
+    val visible = chat.visible
+    LaunchedEffect(visible.size, visible.lastOrNull()?.content?.length) {
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (visible.isNotEmpty() && last >= 0) listState.animateScrollToItem(last)
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        ScreenHeader("AI 讲解", back = true) {
+            CircleGlassButton(Icons.Rounded.ContentCopy, enabled = !chat.firstAnswer.isNullOrEmpty()) {
+                chat.firstAnswer?.let { clipboard.setText(AnnotatedString(it)); Feedback.tap() }
+            }
+            CircleGlassButton(Icons.Rounded.Refresh, enabled = configured && !chat.streaming) { Feedback.tap(); chat.regenerate() }
+        }
+        LazyColumn(
+            Modifier.weight(1f),
+            state = listState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Column(Modifier.fillMaxWidth().glass(22.dp).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TypeBadge(question.type)
+                        Spacer(Modifier.weight(1f))
+                        Text("答案 ${question.answerDisplay}", color = C.Correct, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(question.stem, fontSize = 14.sp, maxLines = 4, fontWeight = FontWeight.Medium)
+                    if (!answer.isNullOrEmpty()) {
+                        Text(
+                            "我的答案：${question.display(answer)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (question.isCorrect(answer)) C.Correct else C.Wrong
+                        )
+                    }
+                }
+            }
+            if (!configured) {
+                item {
+                    Column(Modifier.fillMaxWidth().glass(24.dp, C.Violet.copy(alpha = 0.1f)).padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Key, null, tint = C.Violet)
+                            Text(" 尚未配置 AI 接口", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "AI 讲解使用你自己的 API，支持 DeepSeek、通义千问、Kimi、智谱等所有 OpenAI 兼容接口。",
+                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        GlassButton("去配置", Icons.Rounded.Key, prominent = true, color = C.Violet) { nav.push(Screen.AiSettings) }
+                    }
+                }
+            }
+            items(visible, key = { it.id }) { m ->
+                if (m.role == "user") {
+                    Row(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            m.content, color = Color.White, fontSize = 15.sp,
+                            modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp)).background(C.Hero)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
+                } else {
+                    val streamingThis = chat.streaming && m.id == visible.lastOrNull()?.id
+                    Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = C.Violet, modifier = Modifier.size(16.dp))
+                            Text(" AI 老师", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            if (streamingThis) Text("  正在思考…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (m.content.isEmpty()) TypingDots() else SelectionContainer { MarkdownText(m.content) }
+                    }
+                }
+            }
+            chat.error?.let { e ->
+                item {
+                    Column(Modifier.fillMaxWidth().glass(22.dp, C.Wrong.copy(alpha = 0.1f)).padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Warning, null, tint = C.Wrong)
+                            Text(" 出错了", fontWeight = FontWeight.Bold, color = C.Wrong)
+                        }
+                        Text(e, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                        Spacer(Modifier.height(10.dp))
+                        GlassButton("重试", Icons.Rounded.Refresh) { chat.regenerate() }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(4.dp)) }
+        }
+        Row(
+            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextField(
+                value = input, onValueChange = { input = it },
+                placeholder = { Text("继续追问，例如：B 为什么不对？", fontSize = 14.sp) },
+                maxLines = 4,
+                modifier = Modifier.weight(1f).glass(24.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+                )
+            )
+            Spacer(Modifier.width(10.dp))
+            val canSend = chat.streaming || (input.isNotBlank() && configured)
+            Box(
+                Modifier.size(48.dp).graphicsLayer { alpha = if (canSend) 1f else 0.4f }.clip(CircleShape).background(C.Hero)
+                    .bounceClick(canSend, 0.85f) {
+                        if (chat.streaming) chat.stop() else {
+                            Feedback.tap()
+                            chat.ask(input)
+                            input = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(if (chat.streaming) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send, null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingDots() {
+    val tr = rememberInfiniteTransition(label = "dots")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(3) { i ->
+            val s by tr.animateFloat(
+                0.4f, 1f,
+                infiniteRepeatable(tween(600, delayMillis = i * 200), RepeatMode.Reverse),
+                label = "d$i"
+            )
+            Box(Modifier.size(8.dp).graphicsLayer { scaleX = s; scaleY = s; alpha = s }.clip(CircleShape).background(C.Violet))
+        }
+    }
+}

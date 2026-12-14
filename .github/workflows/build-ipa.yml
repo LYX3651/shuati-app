@@ -3,6 +3,13 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths:
+      - 'App/**'
+      - 'Lite/**'
+      - 'Shared/**'
+      - 'Resources/**'
+      - 'project.yml'
+      - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
 
 permissions:

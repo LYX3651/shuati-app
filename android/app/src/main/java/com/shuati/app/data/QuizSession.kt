@@ -1,0 +1,128 @@
+package com.shuati.app.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** 一次练习会话 */
+class QuizSession(
+    val title: String,
+    val mode: QuizMode,
+    val bankId: String?,
+    initialRefs: List<QRef>,
+    startIndex: Int,
+    val recite: Boolean
+) {
+    var refs by mutableStateOf(initialRefs.filter { QuizStore.question(it) != null })
+        private set
+    var questions by mutableStateOf(refs.mapNotNull { QuizStore.question(it) })
+        private set
+
+    private var persists = true
+    private var _index by mutableIntStateOf(startIndex.coerceIn(0, (refs.size - 1).coerceAtLeast(0)))
+
+    var index: Int
+        get() = _index
+        set(v) {
+            _index = v
+            if (persists && mode == QuizMode.Sequential && bankId != null) QuizStore.setSequenceIndex(v, bankId)
+        }
+
+    val pending = mutableStateMapOf<Int, Set<String>>()
+    val results = mutableStateMapOf<Int, Boolean>()
+    val answers = mutableStateMapOf<Int, List<String>>()
+
+    val count get() = questions.size
+    val current get() = questions[index]
+    val currentRef get() = refs[index]
+    val isFirst get() = index == 0
+    val isLast get() = index >= count - 1
+
+    fun question(i: Int) = questions[i]
+    fun ref(i: Int) = refs[i]
+
+    fun isAnswered(i: Int) = results.containsKey(i)
+    val currentAnswered get() = isAnswered(index)
+    val revealCurrent get() = recite || currentAnswered
+    val currentPending: Set<String> get() = pending[index] ?: emptySet()
+
+    val answeredCount get() = results.size
+    val correctCount get() = results.values.count { it }
+    val wrongCount get() = results.values.count { !it }
+    val accuracy: Float get() = if (answeredCount == 0) 0f else correctCount.toFloat() / answeredCount
+    val allAnswered get() = !recite && answeredCount >= count
+    val progress: Float get() = if (count == 0) 0f else (index + 1f) / count
+
+    val wrongRefsInSession: List<QRef>
+        get() = results.filter { !it.value }.keys.sorted().map { refs[it] }
+
+    fun optionState(key: String, i: Int = index): OptionState {
+        val q = questions[i]
+        val answered = isAnswered(i)
+        if (answered || recite) {
+            val mine = answers[i] ?: emptyList()
+            if (key in q.answer) {
+                if (recite && !answered) return OptionState.Correct
+                return if (key in mine) OptionState.Correct else OptionState.Missed
+            }
+            return if (key in mine) OptionState.Wrong else OptionState.Normal
+        }
+        return if (key in (pending[i] ?: emptySet())) OptionState.Selected else OptionState.Normal
+    }
+
+    /** 单选/判断直接提交返回结果；多选切换选择返回 null */
+    fun tapOption(key: String): Boolean? {
+        if (currentAnswered || recite) return null
+        return when (current.type) {
+            QuestionType.single, QuestionType.judge -> submit(listOf(key))
+            QuestionType.multiple -> {
+                val s = currentPending
+                pending[index] = if (key in s) s - key else s + key
+                null
+            }
+        }
+    }
+
+    fun submitPending(): Boolean? {
+        if (currentAnswered || recite) return null
+        val keys = currentPending.sorted()
+        if (keys.isEmpty()) return null
+        return submit(keys)
+    }
+
+    private fun submit(keys: List<String>): Boolean {
+        val ok = current.isCorrect(keys)
+        answers[index] = keys
+        results[index] = ok
+        QuizStore.recordAnswer(currentRef, keys, ok)
+        return ok
+    }
+
+    fun next(): Boolean {
+        if (index >= count - 1) return false
+        index += 1
+        return true
+    }
+
+    fun previous(): Boolean {
+        if (index <= 0) return false
+        index -= 1
+        return true
+    }
+
+    fun jump(i: Int) {
+        if (i in 0 until count) index = i
+    }
+
+    fun restart(newRefs: List<QRef>) {
+        val valid = newRefs.filter { QuizStore.question(it) != null }
+        if (valid.isEmpty()) return
+        persists = false
+        pending.clear(); results.clear(); answers.clear()
+        refs = valid
+        questions = valid.mapNotNull { QuizStore.question(it) }
+        _index = 0
+    }
+}

@@ -1,0 +1,114 @@
+package com.shuati.app.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class QuestionType(val title: String, val short: String) {
+    single("单选题", "单选"),
+    multiple("多选题", "多选"),
+    judge("判断题", "判断")
+}
+
+@Serializable
+data class QOption(val key: String, val text: String)
+
+@Serializable
+data class Question(
+    val id: String,
+    val type: QuestionType,
+    val stem: String,
+    val options: List<QOption> = emptyList(),
+    val answer: List<String>,
+    val explanation: String? = null,
+    val chapter: String? = null,
+    val image: String? = null
+) {
+    val answerDisplay: String get() = display(answer)
+
+    fun display(keys: List<String>): String {
+        if (keys.isEmpty()) return "未作答"
+        if (type == QuestionType.judge) {
+            val t = options.filter { keys.contains(it.key) }.map { it.text }
+            if (t.isNotEmpty()) return t.joinToString("、")
+        }
+        return keys.sorted().joinToString("")
+    }
+
+    fun isCorrect(keys: Collection<String>): Boolean = keys.toSet() == answer.toSet()
+}
+
+@Serializable
+data class QuestionBank(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val importedAt: Long = 0,
+    val questions: List<Question>
+) {
+    val chapters: List<String>
+        get() = questions.mapNotNull { it.chapter?.takeIf { c -> c.isNotBlank() } }.distinct()
+}
+
+data class QRef(val bankId: String, val questionId: String) {
+    val key: String get() = "$bankId::$questionId"
+
+    companion object {
+        fun fromKey(key: String): QRef? {
+            val i = key.indexOf("::")
+            if (i < 0) return null
+            return QRef(key.substring(0, i), key.substring(i + 2))
+        }
+    }
+}
+
+@Serializable
+data class AnswerRecord(
+    val selected: List<String>,
+    val correct: Boolean,
+    val date: Long,
+    val attempts: Int,
+    val correctCount: Int
+)
+
+@Serializable
+data class WrongEntry(
+    val wrongCount: Int,
+    val streak: Int,
+    val lastWrong: Long,
+    val lastSelected: List<String> = emptyList()
+)
+
+@Serializable
+data class UserData(
+    val records: Map<String, AnswerRecord> = emptyMap(),
+    val wrong: Map<String, WrongEntry> = emptyMap(),
+    val favorites: Map<String, Long> = emptyMap(),
+    val aiCache: Map<String, String> = emptyMap(),
+    val sequence: Map<String, Int> = emptyMap(),
+    val daily: Map<String, Int> = emptyMap(),
+    val dailyCorrect: Map<String, Int> = emptyMap()
+)
+
+data class BankStats(
+    val total: Int,
+    val answered: Int,
+    val correct: Int,
+    val wrongBook: Int,
+    val favorites: Int
+) {
+    val accuracy: Float get() = if (answered == 0) 0f else correct.toFloat() / answered
+    val progress: Float get() = if (total == 0) 0f else answered.toFloat() / total
+}
+
+sealed class QuizMode(val title: String) {
+    data object Sequential : QuizMode("顺序练习")
+    data object Random : QuizMode("随机练习")
+    data class Chapter(val name: String) : QuizMode(name)
+    data object Wrong : QuizMode("错题练习")
+    data object Favorites : QuizMode("收藏练习")
+    data object Custom : QuizMode("专项练习")
+}
+
+enum class OptionState { Normal, Selected, Correct, Wrong, Missed }
+
+data class ImportNotice(val success: Boolean, val title: String, val message: String, val id: Long = System.nanoTime())
