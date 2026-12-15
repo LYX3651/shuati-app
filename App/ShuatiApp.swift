@@ -26,6 +26,8 @@ struct ShuatiApp: App {
     }
 }
 
+let reproOld = ProcessInfo.processInfo.environment["REPRO_OLD"] == "1"
+
 struct RootView: View {
     @EnvironmentObject private var store: QuizStore
     @State private var tab = 0
@@ -68,9 +70,15 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: store.importNotice)
+        .alert("恢复这份备份？", isPresented: Binding(get: { reproOld && store.pendingRestore != nil }, set: { _ in }), presenting: store.pendingRestore) { _ in
+            Button("恢复并替换", role: .destructive) { store.confirmRestore() }
+            Button("取消", role: .cancel) { store.cancelRestore() }
+        } message: { p in
+            Text(p.summary)
+        }
         // 不用系统弹窗：文件选择器还在收起时弹出的 alert 会被系统丢弃，导致选了备份没有反应
         .overlay {
-            if let p = store.pendingRestore {
+            if !reproOld, let p = store.pendingRestore {
                 ZStack {
                     Color.black.opacity(0.3).ignoresSafeArea()
                     RestoreCard(summary: p.summary)

@@ -1,0 +1,44 @@
+name: Repro
+on:
+  push:
+    branches: ['repro/**']
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test (Release)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$XC"
+          brew install xcodegen; xcodegen generate
+          set -x
+          mkdir -p shots
+          xcrun simctl list devices available | grep iPhone
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone (16e|17e|17|16) \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          python3 UITests/make_big.py big.zip; ls -la big.zip
+          mkdir -p /tmp/open; cp big.zip "/tmp/open/刷题备份-open.zip"
+          xcrun simctl launch "$UDID" com.apple.DocumentsApp; sleep 8; xcrun simctl terminate "$UDID" com.apple.DocumentsApp || true
+          for d in "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"/*; do
+            if plutil -p "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null | grep -q "group.com.apple.FileProvider.LocalStorage"; then
+              mkdir -p "$d/File Provider Storage"; cp big.zip "$d/File Provider Storage/刷题备份-big.zip"
+            fi
+          done
+          xcrun simctl spawn "$UDID" log stream --predicate 'process == "Shuati"' > device.log 2>&1 &
+          set +e
+          xcodebuild test -configuration Release -project Shuati.xcodeproj -scheme Shuati -destination "id=$UDID" -derivedDataPath build \
+            -resultBundlePath ui.xcresult ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" > uitest.log 2>&1
+          grep -E "RESULT|error:" uitest.log | tail -40
+          grep -iE "REPRO|already presenting|Attempt to present|while a presentation" device.log | cut -c1-300 | tail -60
+          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repro
+          path: |
+            shots
+            uitest.log
+            device.log

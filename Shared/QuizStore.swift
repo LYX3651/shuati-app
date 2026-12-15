@@ -548,7 +548,9 @@ final class QuizStore: ObservableObject {
                 // 清理系统放入 Inbox 的副本
                 if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
             }
-            DispatchQueue.main.async {
+            let wait = Double(ProcessInfo.processInfo.environment["REPRO_DELAY"] ?? "") ?? 0
+            NSLog("REPRO parsed errors=\(errors) restore=\(restore != nil)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                 self.isImporting = false
                 if !imported.isEmpty {
                     let ids = Set(imported.map { $0.id })
