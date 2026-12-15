@@ -34,6 +34,9 @@ class QuizSession(
     val results = mutableStateMapOf<Int, Boolean>()
     val answers = mutableStateMapOf<Int, List<String>>()
 
+    /** 背题时已点开答案的题 */
+    private val revealed = mutableStateMapOf<Int, Boolean>()
+
     val count get() = questions.size
     val current get() = questions[index]
     val currentRef get() = refs[index]
@@ -45,7 +48,13 @@ class QuizSession(
 
     fun isAnswered(i: Int) = results.containsKey(i)
     val currentAnswered get() = isAnswered(index)
-    val revealCurrent get() = recite || currentAnswered
+
+    /** 该题是否按背题方式练习：手动开启背题模式，或遇到填空题 / 简答题时自动开启 */
+    fun isReciting(i: Int) = recite || questions[i].type.isSubjective
+    val currentReciting get() = isReciting(index)
+    /** 答案是否已显示：背题时需点「查看答案」，普通练习作答后显示 */
+    fun isRevealed(i: Int) = isAnswered(i) || revealed.containsKey(i)
+    fun reveal() { revealed[index] = true }
     val currentPending: Set<String> get() = pending[index] ?: emptySet()
 
     val answeredCount get() = results.size
@@ -61,10 +70,10 @@ class QuizSession(
     fun optionState(key: String, i: Int = index): OptionState {
         val q = questions[i]
         val answered = isAnswered(i)
-        if (answered || recite) {
+        if (isRevealed(i)) {
             val mine = answers[i] ?: emptyList()
             if (key in q.answer) {
-                if (recite && !answered) return OptionState.Correct
+                if (!answered) return OptionState.Correct
                 return if (key in mine) OptionState.Correct else OptionState.Missed
             }
             return if (key in mine) OptionState.Wrong else OptionState.Normal
@@ -74,8 +83,9 @@ class QuizSession(
 
     /** 单选/判断直接提交返回结果；多选切换选择返回 null */
     fun tapOption(key: String): Boolean? {
-        if (currentAnswered || recite) return null
+        if (currentAnswered || currentReciting) return null
         return when (current.type) {
+            QuestionType.fill, QuestionType.essay -> null
             QuestionType.single, QuestionType.judge -> submit(listOf(key))
             QuestionType.multiple -> {
                 val s = currentPending
@@ -86,10 +96,20 @@ class QuizSession(
     }
 
     fun submitPending(): Boolean? {
-        if (currentAnswered || recite) return null
+        if (currentAnswered || currentReciting) return null
         val keys = currentPending.sorted()
         if (keys.isEmpty()) return null
         return submit(keys)
+    }
+
+    /** 主观题看完答案后的自我评价：掌握记为答对，没掌握加入错题本 */
+    fun selfRate(mastered: Boolean): Boolean? {
+        if (!current.type.isSubjective || currentAnswered) return null
+        revealed[index] = true
+        answers[index] = emptyList()
+        results[index] = mastered
+        QuizStore.recordAnswer(currentRef, emptyList(), mastered)
+        return mastered
     }
 
     private fun submit(keys: List<String>): Boolean {
@@ -120,7 +140,7 @@ class QuizSession(
         val valid = newRefs.filter { QuizStore.question(it) != null }
         if (valid.isEmpty()) return
         persists = false
-        pending.clear(); results.clear(); answers.clear()
+        pending.clear(); results.clear(); answers.clear(); revealed.clear()
         refs = valid
         questions = valid.mapNotNull { QuizStore.question(it) }
         _index = 0

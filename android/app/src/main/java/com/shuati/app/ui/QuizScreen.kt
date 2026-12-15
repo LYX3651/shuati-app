@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -166,7 +167,7 @@ fun QuizScreen(session: QuizSession) {
                     Row {
                         Text("${session.index + 1}", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         Text(" / ${session.count}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        if (session.recite) Text(" · 背题", color = C.Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (session.currentReciting) Text(" · 背题", color = C.Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -218,9 +219,11 @@ fun QuizScreen(session: QuizSession) {
                             onTap = { key ->
                                 val multi = session.current.type == QuestionType.multiple
                                 val r = session.tapOption(key)
-                                if (r != null) react(r) else if (multi && !session.currentAnswered && !session.recite) Feedback.select()
+                                if (r != null) react(r) else if (multi && !session.currentAnswered && !session.currentReciting) Feedback.select()
                             },
                             onSubmit = { session.submitPending()?.let { react(it) } },
+                            onReveal = { Feedback.tap(); session.reveal() },
+                            onRate = { ok -> session.selfRate(ok)?.let { react(it) } },
                             onAi = {
                                 Feedback.tap()
                                 nav.push(Screen.Ai(session.question(i), session.ref(i), session.answers[i]))
@@ -287,11 +290,12 @@ fun QuizScreen(session: QuizSession) {
 }
 
 @Composable
-private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, onSubmit: () -> Unit, onAi: () -> Unit) {
+private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, onSubmit: () -> Unit, onReveal: () -> Unit, onRate: (Boolean) -> Unit, onAi: () -> Unit) {
     val q = session.question(i)
     val ref = session.ref(i)
     val answered = session.isAnswered(i)
-    val reveal = answered || session.recite
+    val reciting = session.isReciting(i)
+    val reveal = session.isRevealed(i)
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -330,7 +334,15 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
             OptionRow(opt, session.optionState(opt.key, i), q.type == QuestionType.judge) { onTap(opt.key) }
         }
 
-        AnimatedVisibility(q.type == QuestionType.multiple && !reveal, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(reciting && !reveal, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassButton("查看答案", Icons.Rounded.Visibility, Modifier.fillMaxWidth(), prominent = true, color = C.Violet) { onReveal() }
+                Spacer(Modifier.height(8.dp))
+                Text("先想一想答案，再点开核对", fontSize = 12.sp, color = dim)
+            }
+        }
+
+        AnimatedVisibility(q.type == QuestionType.multiple && !reveal && !reciting, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             GlassButton(
                 "提交答案", Icons.Rounded.Send, Modifier.fillMaxWidth(), prominent = true, color = C.Violet,
                 enabled = session.pending[i]?.isNotEmpty() == true
@@ -339,7 +351,19 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
 
         AnimatedVisibility(reveal, enter = fadeIn(tween(300)) + slideInVertically { it / 4 }, exit = fadeOut()) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ResultBanner(session.results[i], q.answerDisplay, session.answers[i]?.let { q.display(it) })
+                if (q.type.isSubjective) {
+                    ReferenceAnswerCard(q.referenceAnswer)
+                    if (answered) {
+                        RatedBanner(session.results[i] == true)
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GlassButton("没掌握", Icons.Rounded.Close, Modifier.weight(1f), prominent = true, color = C.Wrong) { onRate(false) }
+                            GlassButton("掌握了", Icons.Rounded.Check, Modifier.weight(1f), prominent = true, color = C.Correct) { onRate(true) }
+                        }
+                    }
+                } else {
+                    ResultBanner(session.results[i], q.answerDisplay, session.answers[i]?.let { q.display(it) })
+                }
                 q.explanation?.takeIf { it.isNotBlank() }?.let { e ->
                     Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -356,6 +380,28 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
                 ) { onAi() }
             }
         }
+    }
+}
+
+/** 填空题 / 简答题的参考答案 */
+@Composable
+fun ReferenceAnswerCard(answer: String) {
+    Column(Modifier.fillMaxWidth().glass(24.dp, C.Correct.copy(alpha = 0.10f)).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CheckCircle, null, tint = C.Correct)
+            Text(" 参考答案", fontWeight = FontWeight.Bold, color = C.Correct, fontSize = 16.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        SelectionContainer { Text(answer, fontSize = 16.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium) }
+    }
+}
+
+@Composable
+private fun RatedBanner(mastered: Boolean) {
+    val color = if (mastered) C.Correct else C.Wrong
+    Row(Modifier.fillMaxWidth().glass(22.dp, color.copy(alpha = 0.14f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (mastered) Icons.Rounded.CheckCircle else Icons.Rounded.MenuBook, null, tint = color)
+        Text(if (mastered) "  已标记为掌握" else "  没掌握，已加入错题本", fontWeight = FontWeight.Bold, color = color)
     }
 }
 

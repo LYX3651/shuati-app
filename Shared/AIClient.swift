@@ -448,6 +448,12 @@ final class AIChatModel: ObservableObject {
     }
 
     static func prompt(for q: Question, userAnswer: [String]?) -> String {
+        if q.type.isSubjective {
+            var s = "请讲解下面这道\(q.type.title)。\n\n【题目】\n\(q.stem)\n"
+            s += q.answer.isEmpty ? "\n（题库没有提供参考答案，请先给出准确、完整的答案）\n" : "\n【参考答案】\n\(q.answerDisplay)\n"
+            if let e = q.explanation, !e.isEmpty { s += "【参考解析】\(e)\n" }
+            return s + "\n请用 Markdown 按以下结构输出，总字数控制在 500 字以内：\n### 考点\n### 答案要点\n### 解析\n### 记忆技巧"
+        }
         var s = "请讲解下面这道\(q.type.title)。\n\n【题干】\n\(q.stem)\n\n【选项】\n"
         for o in q.options { s += "\(o.key). \(o.text)\n" }
         s += "\n【正确答案】\(q.answerDisplay)\n"

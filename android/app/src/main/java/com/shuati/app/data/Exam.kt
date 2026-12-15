@@ -238,7 +238,7 @@ class ExamSession private constructor(val title: String, val config: ExamConfig,
     companion object {
         /** 按章节分层随机抽题 */
         fun create(config: ExamConfig): ExamSession? {
-            val pool = if (config.bankId != null) QuizStore.refs(config.bankId) else QuizStore.banks.flatMap { QuizStore.refs(it.id) }
+            val pool = QuizStore.examPool(config.bankId)
             if (pool.isEmpty()) return null
             val buckets = pool.groupBy { QuizStore.question(it)?.chapter?.trim().orEmpty() }
                 .values.map { it.shuffled().toMutableList() }.shuffled().toMutableList()

@@ -3,18 +3,51 @@ import UniformTypeIdentifiers
 
 // MARK: - 错题本 / 收藏
 
+/// 按题库分开：先列出题库，点进去再看题和练习
 struct LiteListView: View {
     let isWrong: Bool
+    @EnvironmentObject private var store: QuizStore
+
+    var body: some View {
+        let groups = isWrong ? store.wrongGroups : store.favoriteGroups
+        NavigationView {
+            List {
+                Section(footer: Text(isWrong ? "做错的题会自动加入对应题库的错题本。" : "做题时点右上角星标即可收藏。")) {
+                    if groups.isEmpty {
+                        Text(isWrong ? "暂无错题，继续保持！" : "还没有收藏题目").foregroundColor(.secondary)
+                    }
+                    ForEach(groups) { g in
+                        NavigationLink(destination: LiteBankListView(isWrong: isWrong, bankId: g.bankId)) {
+                            HStack {
+                                Text(g.title).lineLimit(2)
+                                Spacer()
+                                Text("\(g.count) 题").foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .listStyle(InsetGroupedListStyle())
+            .navigationTitle(isWrong ? "错题本" : "收藏")
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+/// 某一个题库的错题 / 收藏
+struct LiteBankListView: View {
+    let isWrong: Bool
+    let bankId: String
     @EnvironmentObject private var store: QuizStore
     @State private var session: QuizSession?
     @State private var recite = false
     @State private var showClear = false
 
-    private var refs: [QRef] { isWrong ? store.wrongRefs() : store.favoriteRefs() }
+    private var refs: [QRef] { isWrong ? store.wrongRefs(bankId: bankId) : store.favoriteRefs(bankId: bankId) }
     private var title: String { isWrong ? "错题本" : "收藏" }
 
     var body: some View {
-        NavigationView {
             List {
                 Section(footer: Text(isWrong ? "做错的题会自动加入错题本，左滑可移除。" : "做题时点右上角星标收藏，左滑可取消收藏。")) {
                     HStack {
@@ -44,8 +77,8 @@ struct LiteListView: View {
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(Capsule().fill(LiteColor.accent))
-                                        if let b = store.bank(ref.bankId) {
-                                            Text(b.title).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                        if let c = q.chapter {
+                                            Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
                                         }
                                         Spacer()
                                         if isWrong, let w = store.wrongEntry(ref) {
@@ -67,7 +100,7 @@ struct LiteListView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
-            .navigationTitle(title)
+            .navigationBarTitle(Text(store.bank(bankId)?.title ?? title), displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("清空") { showClear = true }
@@ -75,9 +108,9 @@ struct LiteListView: View {
                 }
             }
             .actionSheet(isPresented: $showClear) {
-                ActionSheet(title: Text("确定清空全部\(title)？"), buttons: [
+                ActionSheet(title: Text("确定清空该题库的\(title)？"), buttons: [
                     .destructive(Text("清空")) {
-                        if isWrong { store.clearWrong() } else { store.clearFavorites() }
+                        if isWrong { store.clearWrong(bankId: bankId) } else { store.clearFavorites(bankId: bankId) }
                     },
                     .cancel(Text("取消"))
                 ])
@@ -87,8 +120,6 @@ struct LiteListView: View {
                     .environmentObject(store)
                     .environmentObject(SettingsStore.shared)
             }
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     private func start(shuffle: Bool) {
@@ -97,7 +128,7 @@ struct LiteListView: View {
         if shuffle { list.shuffle() }
         Feedback.tap()
         session = QuizSession(store: store, title: isWrong ? "错题练习" : "收藏练习",
-                              mode: isWrong ? .wrong : .favorites, bankId: nil,
+                              mode: isWrong ? .wrong : .favorites, bankId: bankId,
                               refs: list, startIndex: 0, recite: recite)
     }
 }
@@ -122,7 +153,10 @@ struct LiteDetailView: View {
                             LiteOptionRow(option: opt, state: state(opt.key, q: q, mine: mine)) {}
                                 .allowsHitTesting(false)
                         }
-                        Text("正确答案：\(q.answerDisplay)").foregroundColor(LiteColor.correct).bold()
+                        Text(q.type.isSubjective ? "参考答案：\n\(q.referenceAnswer)" : "正确答案：\(q.answerDisplay)")
+                            .foregroundColor(LiteColor.correct)
+                            .bold()
+                            .fixedSize(horizontal: false, vertical: true)
                         if !mine.isEmpty && !q.isCorrect(mine) {
                             Text("上次答案：\(q.display(for: mine))").foregroundColor(LiteColor.wrong)
                         }
@@ -329,6 +363,9 @@ struct LiteSettingsView: View {
     @State private var testing = false
     @State private var testText: String?
     @State private var confirm: LiteDanger?
+    @State private var exporting = false
+    @State private var exported: SharedFile?
+    @State private var exportError: String?
 
     enum LiteDanger: Int, Identifiable {
         case wrong, fav, records
@@ -404,6 +441,15 @@ struct LiteSettingsView: View {
                     Button("导入题库（.zip / .json）") { showImporter = true }
                 }
 
+                Section(header: Text("全局备份"), footer: Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。")) {
+                    Button(exporting ? "正在导出…" : "导出全局备份") { export() }
+                        .disabled(exporting)
+                    Button("从备份恢复") { showImporter = true }
+                    if let e = exportError {
+                        Text("导出失败：\(e)").font(.footnote).foregroundColor(LiteColor.wrong)
+                    }
+                }
+
                 Section(header: Text("数据")) {
                     Button("清空全部错题") { confirm = .wrong }.foregroundColor(LiteColor.wrong)
                     Button("清空全部收藏") { confirm = .fav }.foregroundColor(LiteColor.wrong)
@@ -419,6 +465,7 @@ struct LiteSettingsView: View {
                 }
             }
             .navigationTitle("设置")
+            .sheet(item: $exported) { f in ShareSheet(url: f.url) }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.zip, UTType.json], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { store.importFiles(urls) }
             }
@@ -435,6 +482,19 @@ struct LiteSettingsView: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func export() {
+        Feedback.tap()
+        exporting = true
+        exportError = nil
+        store.exportBackup { result in
+            exporting = false
+            switch result {
+            case .success(let url): exported = SharedFile(url: url)
+            case .failure(let e): exportError = e.localizedDescription
+            }
+        }
     }
 
     private func test() {

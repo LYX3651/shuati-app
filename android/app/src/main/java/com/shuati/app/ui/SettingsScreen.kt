@@ -1,5 +1,7 @@
 package com.shuati.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -107,6 +111,9 @@ private fun SettingRow(icon: ImageVector, color: Color, title: String, detail: S
 fun SettingsScreen() {
     val nav = LocalNav.current
     val doImport = rememberImporter()
+    val doExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let { QuizStore.exportBackup(it) }
+    }
     var thresholdMenu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var deleteBank by remember { mutableStateOf<String?>(null) }
@@ -133,6 +140,9 @@ fun SettingsScreen() {
                 SettingRow(Icons.Rounded.FastForward, C.Correct, "答对自动下一题") {
                     Switch(Settings.autoNextOnCorrect, { Settings.autoNextOnCorrect = it }, colors = SwitchDefaults.colors(checkedTrackColor = C.Accent))
                 }
+                SettingRow(Icons.Rounded.AutoFixHigh, C.Violet, "动态背景") {
+                    Switch(Settings.animatedBackground, { Settings.animatedBackground = it; Feedback.select() }, colors = SwitchDefaults.colors(checkedTrackColor = C.Accent))
+                }
                 Box {
                     SettingRow(
                         Icons.Rounded.PlaylistRemove, C.Wrong, "错题自动移出",
@@ -158,6 +168,10 @@ fun SettingsScreen() {
                 }
                 SettingRow(Icons.Rounded.Download, C.Accent, "导入题库（.zip / .json）", onClick = { Feedback.tap(); doImport() })
                 SettingRow(Icons.Rounded.Description, Color(0xFF8E8E9A), "题库格式说明", onClick = { Feedback.tap(); nav.push(Screen.Format) })
+            }
+            Section("全局备份", "包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。") {
+                SettingRow(Icons.Rounded.Upload, C.Correct, "导出全局备份", onClick = { Feedback.tap(); doExport.launch(QuizStore.backupFileName()) })
+                SettingRow(Icons.Rounded.SettingsBackupRestore, C.Violet, "从备份恢复", onClick = { Feedback.tap(); doImport() })
             }
             Section("数据") {
                 listOf<Pair<String, () -> Unit>>(

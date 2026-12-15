@@ -8,6 +8,8 @@ enum ImageCache {
         return c
     }()
 
+    static func clear() { cache.removeAllObjects() }
+
     static func image(at url: URL) -> UIImage? {
         let key = url.path as NSString
         if let img = cache.object(forKey: key) { return img }

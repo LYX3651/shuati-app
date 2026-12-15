@@ -6,12 +6,19 @@ enum QuestionType: String, Codable, CaseIterable {
     case single
     case multiple
     case judge
+    case fill
+    case essay
+
+    /// 主观题：无法自动判分，按背题方式练习
+    var isSubjective: Bool { self == .fill || self == .essay }
 
     var title: String {
         switch self {
         case .single: return "单选题"
         case .multiple: return "多选题"
         case .judge: return "判断题"
+        case .fill: return "填空题"
+        case .essay: return "简答题"
         }
     }
 
@@ -20,6 +27,8 @@ enum QuestionType: String, Codable, CaseIterable {
         case .single: return "单选"
         case .multiple: return "多选"
         case .judge: return "判断"
+        case .fill: return "填空"
+        case .essay: return "简答"
         }
     }
 }
@@ -42,6 +51,10 @@ struct Question: Codable, Hashable, Identifiable {
 
     /// 正确答案的展示文字，例如 "AC" 或 "正确"
     var answerDisplay: String {
+        if type == .essay { return answer.joined(separator: "\n") }
+        if type == .fill {
+            return answer.count > 1 ? answer.enumerated().map { "(\($0.offset + 1)) \($0.element)" }.joined(separator: "\n") : (answer.first ?? "")
+        }
         if type == .judge {
             let texts = options.filter { answer.contains($0.key) }.map { $0.text }
             if !texts.isEmpty { return texts.joined(separator: "、") }
@@ -60,6 +73,12 @@ struct Question: Codable, Hashable, Identifiable {
 
     func isCorrect(_ keys: [String]) -> Bool {
         Set(keys) == Set(answer)
+    }
+
+    /// 主观题参考答案（缺失时给出提示）
+    var referenceAnswer: String {
+        let a = answerDisplay
+        return a.isEmpty ? "题库没有提供参考答案，可以使用 AI 讲解" : a
     }
 }
 
@@ -153,6 +172,14 @@ struct UserData: Codable {
         daily = (try? c.decodeIfPresent([String: Int].self, forKey: .daily)) ?? [:]
         dailyCorrect = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyCorrect)) ?? [:]
     }
+}
+
+/// 错题本 / 收藏按题库分组后的一项
+struct BankGroup: Identifiable, Hashable {
+    var bankId: String
+    var title: String
+    var count: Int
+    var id: String { bankId }
 }
 
 struct BankStats {

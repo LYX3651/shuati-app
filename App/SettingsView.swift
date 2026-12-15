@@ -7,6 +7,9 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var confirmAction: DangerAction?
     @State private var showFormat = false
+    @State private var exporting = false
+    @State private var exported: SharedFile?
+    @State private var exportError: String?
 
     enum DangerAction: Identifiable {
         case clearWrong, clearFavorites, clearRecords, clearAI
@@ -93,6 +96,24 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button { export() } label: {
+                        HStack {
+                            SettingRow(icon: "square.and.arrow.up.fill", color: Theme.correct, title: "导出全局备份")
+                            Spacer()
+                            if exporting { ProgressView() }
+                        }
+                    }
+                    .disabled(exporting)
+                    Button { showImporter = true } label: {
+                        SettingRow(icon: "arrow.trianglehead.2.clockwise.rotate.90", color: Theme.violet, title: "从备份恢复")
+                    }
+                } header: {
+                    Text("全局备份")
+                } footer: {
+                    Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。")
+                }
+
+                Section {
                     ForEach([DangerAction.clearWrong, .clearFavorites, .clearRecords, .clearAI]) { a in
                         Button(role: .destructive) { confirmAction = a } label: {
                             Text(a.title)
@@ -106,7 +127,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1")
+                        Text(SettingsStore.appVersion)
                             .foregroundStyle(.secondary)
                     }
                     HStack {
@@ -123,6 +144,12 @@ struct SettingsView: View {
                 if case .success(let urls) = result { store.importFiles(urls) }
             }
             .sheet(isPresented: $showFormat) { FormatHelpView() }
+            .sheet(item: $exported) { f in ShareSheet(url: f.url).presentationDetents([.medium, .large]) }
+            .alert("导出失败", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(exportError ?? "")
+            }
             .confirmationDialog(confirmAction?.title ?? "", isPresented: Binding(get: { confirmAction != nil }, set: { if !$0 { confirmAction = nil } }), titleVisibility: .visible) {
                 Button("确认清空", role: .destructive) {
                     guard let a = confirmAction else { return }
@@ -139,6 +166,18 @@ struct SettingsView: View {
                 }
             } message: {
                 Text("此操作不可撤销")
+            }
+        }
+    }
+
+    private func export() {
+        Feedback.tap()
+        exporting = true
+        store.exportBackup { result in
+            exporting = false
+            switch result {
+            case .success(let url): exported = SharedFile(url: url)
+            case .failure(let e): exportError = e.localizedDescription
             }
         }
     }

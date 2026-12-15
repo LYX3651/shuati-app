@@ -216,8 +216,7 @@ final class ExamSession: ObservableObject, Identifiable {
 
     /// 抽题：按章节分层随机，让知识点覆盖更全面
     init?(config: ExamConfig, store: QuizStore) {
-        let pool: [QRef]
-        if let id = config.bankId { pool = store.refs(for: id) } else { pool = store.banks.flatMap { store.refs(for: $0.id) } }
+        let pool = store.examPool(bankId: config.bankId)
         guard !pool.isEmpty else { return nil }
         var groups: [String: [QRef]] = [:]
         for r in pool {
@@ -329,6 +328,19 @@ final class ExamSession: ObservableObject, Identifiable {
 // MARK: - 存储
 
 extension QuizStore {
+    /// 可用于考试的题目：填空、简答无法自动判分，不参与抽题
+    func examPool(bankId: String?) -> [QRef] {
+        let list = bankId.map { id in banks.filter { $0.id == id } } ?? banks
+        return list.flatMap { b in
+            b.questions.filter { !$0.type.isSubjective }.map { QRef(bankId: b.id, questionId: $0.id) }
+        }
+    }
+
+    func examPoolCount(bankId: String?) -> Int {
+        let list = bankId.map { id in banks.filter { $0.id == id } } ?? banks
+        return list.reduce(0) { n, b in n + b.questions.reduce(0) { $0 + ($1.type.isSubjective ? 0 : 1) } }
+    }
+
     var examsURL: URL { documentsURL.appendingPathComponent("exams.json") }
 
     func loadExams() {

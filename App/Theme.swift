@@ -17,6 +17,8 @@ enum Theme {
         case .single: return accent
         case .multiple: return violet
         case .judge: return cyan
+        case .fill: return Color(red: 0.16, green: 0.70, blue: 0.62)
+        case .essay: return Color(red: 0.96, green: 0.52, blue: 0.22)
         }
     }
 }
@@ -29,37 +31,42 @@ struct AuroraBackground: View {
     var speed: Double = 0.35
 
     var body: some View {
-        Group {
-            if settings.animatedBackground {
-                // 背景移动缓慢，30 帧足够流畅；界面滚动与动画仍按 120Hz 刷新
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
-                    layer(ctx.date.timeIntervalSinceReferenceDate * speed)
+        // 用 overlay 承载：光斑比屏幕宽，不能让它参与布局，否则会把同层界面撑出屏幕
+        Color.clear
+            .overlay {
+                if settings.animatedBackground {
+                    // 背景移动缓慢，30 帧足够流畅；界面滚动与动画仍按 120Hz 刷新
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                        layer(ctx.date.timeIntervalSinceReferenceDate * speed)
+                    }
+                } else {
+                    layer(0.8)
                 }
-            } else {
-                layer(0.8)
             }
-        }
-        .ignoresSafeArea()
+            .clipped()
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 
     /// 用径向渐变代替实时模糊（blur 每帧都要离屏渲染，开销很大），并合并为单个图层
     private func layer(_ t: Double) -> some View {
-        ZStack {
-            MeshGradient(width: 3, height: 3, points: points(t), colors: colors)
+        MeshGradient(width: 3, height: 3, points: points(t), colors: colors)
+            .overlay {
             Circle()
                 .fill(RadialGradient(colors: [Theme.pink.opacity(scheme == .dark ? 0.32 : 0.28), Theme.pink.opacity(0)],
                                      center: .center, startRadius: 0, endRadius: 210))
                 .frame(width: 420, height: 420)
                 .offset(x: CGFloat(cos(t * 0.8)) * 120, y: CGFloat(sin(t * 0.6)) * 220 - 120)
+            }
+            .overlay {
             Circle()
                 .fill(RadialGradient(colors: [Theme.cyan.opacity(scheme == .dark ? 0.28 : 0.26), Theme.cyan.opacity(0)],
                                      center: .center, startRadius: 0, endRadius: 240))
                 .frame(width: 480, height: 480)
                 .offset(x: CGFloat(sin(t * 0.5)) * 140, y: CGFloat(cos(t * 0.7)) * 240 + 180)
         }
-        .drawingGroup()
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
+            .clipped()
+            .drawingGroup()
     }
 
     private var colors: [Color] {
@@ -135,6 +142,31 @@ struct PressableStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// 圆形玻璃按钮：尺寸固定，不受系统玻璃按钮内边距影响，窄屏也不会溢出
+struct CircleGlassButton: View {
+    let icon: String
+    var size: CGFloat = 44
+    var color: Color = .primary
+    var bounce: Int = 0
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: size * 0.38, weight: .semibold))
+                .foregroundStyle(color)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: bounce)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .opacity(isEnabled ? 1 : 0.4)
     }
 }
 

@@ -7,6 +7,8 @@ on:
       - 'App/**'
       - 'Lite/**'
       - 'Shared/**'
+      - 'Widget/**'
+      - 'WidgetShared/**'
       - 'Resources/**'
       - 'project.yml'
       - 'web/**'

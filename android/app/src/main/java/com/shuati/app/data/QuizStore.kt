@@ -3,7 +3,9 @@ package com.shuati.app.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.shuati.app.BuildConfig
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.InputStream
 import java.nio.charset.Charset
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -26,7 +30,8 @@ import java.util.zip.ZipInputStream
 object QuizStore {
     private lateinit var appContext: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val io = Dispatchers.IO
+    /** 单线程：保证多次保存、导入、恢复按顺序落盘 */
+    private val io = Dispatchers.IO.limitedParallelism(1)
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     var banks by mutableStateOf<List<QuestionBank>>(emptyList())
@@ -38,6 +43,12 @@ object QuizStore {
         private set
     var importNotice by mutableStateOf<ImportNotice?>(null)
     var isImporting by mutableStateOf(false)
+        private set
+    /** 等待确认的全局备份 */
+    var pendingRestore by mutableStateOf<PendingRestore?>(null)
+        private set
+    /** 每次恢复后加一，界面据此回到首页 */
+    var restoreCount by mutableIntStateOf(0)
         private set
 
     private var bankIndex = mapOf<String, QuestionBank>()
@@ -71,11 +82,13 @@ object QuizStore {
     fun init(context: Context) {
         if (::appContext.isInitialized) return
         appContext = context.applicationContext
+        BackupCodec.recoverIfNeeded(banksDir)
         banksDir.mkdirs()
         runCatching { user = json.decodeFromString(UserData.serializer(), userFile.readText()) }
         runCatching { exams = json.decodeFromString(ListSerializer(ExamRecord.serializer()), examsFile.readText()).sortedByDescending { it.date } }
         loadBanks()
         seedSample()
+        publishWidget()
     }
 
     // region 加载与保存
@@ -132,6 +145,21 @@ object QuizStore {
                 tmp.renameTo(userFile)
             }
         }
+        publishWidget()
+    }
+
+    /** 把最新统计交给桌面小组件 */
+    private fun publishWidget() {
+        val last = HashMap<String, Long>()
+        user.records.forEach { (k, r) ->
+            val id = QRef.fromKey(k)?.bankId ?: return@forEach
+            if (r.date > (last[id] ?: 0L)) last[id] = r.date
+        }
+        val snap = WidgetSnapshot(user.daily, user.dailyCorrect, wrongCount, banks.map { b ->
+            val s = stats(b.id)
+            WidgetBank(b.title, s.total, s.answered, last[b.id] ?: 0L)
+        })
+        scope.launch(io) { WidgetSnapshot.save(appContext, snap) }
     }
 
     private fun saveExams() {
@@ -182,6 +210,23 @@ object QuizStore {
         val f = File(File(banksDir, bankId), p)
         return if (f.exists()) f else null
     }
+
+    /** 有错题的题库（按题库分组） */
+    val wrongGroups: List<BankGroup>
+        get() = banks.map { BankGroup(it.id, it.title, wrongRefs(it.id).size) }.filter { it.count > 0 }
+
+    /** 有收藏的题库（按题库分组） */
+    val favoriteGroups: List<BankGroup>
+        get() = banks.map { BankGroup(it.id, it.title, favoriteRefs(it.id).size) }.filter { it.count > 0 }
+
+    /** 可用于考试的题目：填空、简答无法自动判分，不参与抽题 */
+    fun examPool(bankId: String?): List<QRef> =
+        (if (bankId == null) banks else banks.filter { it.id == bankId }).flatMap { b ->
+            b.questions.filter { !it.type.isSubjective }.map { QRef(b.id, it.id) }
+        }
+
+    fun examPoolCount(bankId: String?): Int =
+        (if (bankId == null) banks else banks.filter { it.id == bankId }).sumOf { b -> b.questions.count { !it.type.isSubjective } }
 
     fun isFavorite(r: QRef) = user.favorites.containsKey(r.key)
     fun isWrong(r: QRef) = user.wrong.containsKey(r.key)
@@ -353,6 +398,7 @@ object QuizStore {
             )
         }
         applyBanks(banks.filter { it.id != id })
+        publishWidget()
     }
 
     fun renameBank(id: String, title: String) {
@@ -393,6 +439,74 @@ object QuizStore {
 
     // endregion
 
+    // region 全局备份
+
+    fun backupFileName(): String = "刷题备份-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(System.currentTimeMillis()) + ".zip"
+
+    /** 把当前全部状态写入用户选择的位置 */
+    fun exportBackup(uri: Uri) {
+        val list = banks.map { BackupBank(it, File(banksDir, it.id)) }
+        val content = BackupContent(
+            BackupManifest(BackupManifest.FORMAT, BackupManifest.VERSION, BuildConfig.VERSION_NAME, "android",
+                System.currentTimeMillis(), list.size, totalQuestions, exams.size),
+            Settings.backup(), user.copy(sequence = user.sequence + sequenceOverrides), exams, list
+        )
+        isImporting = true
+        scope.launch {
+            val error = withContext(io) {
+                runCatching {
+                    val out = appContext.contentResolver.openOutputStream(uri, "wt") ?: throw Exception("无法写入所选位置")
+                    out.use { BackupCodec.write(content, it) }
+                }.exceptionOrNull()
+            }
+            isImporting = false
+            if (error == null) {
+                importNotice = ImportNotice(true, "备份已导出", "文件里有你的 API Key，请妥善保管")
+                Feedback.complete()
+            } else {
+                importNotice = ImportNotice(false, "导出失败", error.message ?: "未知错误")
+                Feedback.wrong()
+            }
+        }
+    }
+
+    fun cancelRestore() {
+        val p = pendingRestore ?: return
+        pendingRestore = null
+        scope.launch(io) { p.tempDir.deleteRecursively() }
+    }
+
+    /** 用备份替换本机全部数据与设置 */
+    fun confirmRestore() {
+        val p = pendingRestore ?: return
+        pendingRestore = null
+        isImporting = true
+        scope.launch {
+            val error = withContext(io) {
+                runCatching { BackupCodec.installBanks(p.content.banks, banksDir) }.exceptionOrNull()
+                    .also { p.tempDir.deleteRecursively() }
+            }
+            isImporting = false
+            if (error != null) {
+                importNotice = ImportNotice(false, "恢复失败", "${error.message ?: "未知错误"}\n本机原有数据没有改动。")
+                Feedback.wrong()
+                return@launch
+            }
+            Settings.apply(p.content.settings)
+            sequenceOverrides.clear()
+            user = p.content.user
+            applyBanks(p.content.banks.map { it.bank }.sortedByDescending { it.importedAt })
+            exams = p.content.exams.sortedByDescending { it.date }
+            flushSave()
+            saveExams()
+            restoreCount++
+            importNotice = ImportNotice(true, "恢复完成", "已恢复 ${banks.size} 个题库、学习记录和全部设置")
+            Feedback.complete()
+        }
+    }
+
+    // endregion
+
     // region 导入
 
     fun importUris(uris: List<Uri>) {
@@ -401,11 +515,15 @@ object QuizStore {
         scope.launch {
             val imported = mutableListOf<QuestionBank>()
             val errors = mutableListOf<String>()
+            var restore: PendingRestore? = null
             withContext(io) {
                 for (uri in uris) {
                     val name = displayName(uri)
                     try {
-                        imported += importOne(uri, name)
+                        importOne(uri, name) { p ->
+                            restore?.tempDir?.deleteRecursively()
+                            restore = p
+                        }.let { imported += it }
                     } catch (e: Exception) {
                         errors += "$name：${e.message ?: "未知错误"}"
                     }
@@ -415,6 +533,13 @@ object QuizStore {
             if (imported.isNotEmpty()) {
                 val ids = imported.map { it.id }.toSet()
                 applyBanks(imported + banks.filter { it.id !in ids })
+                publishWidget()
+            }
+            restore?.let {
+                cancelRestore()
+                pendingRestore = it
+                // 只选了备份文件：等用户确认，不弹导入结果
+                if (imported.isEmpty() && errors.isEmpty()) return@launch
             }
             val total = imported.sumOf { it.questions.size }
             importNotice = if (errors.isEmpty()) {
@@ -436,20 +561,32 @@ object QuizStore {
         return uri.lastPathSegment?.substringAfterLast('/') ?: "题库"
     }
 
-    private fun importOne(uri: Uri, name: String): List<QuestionBank> {
-        val bytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw Exception("无法读取文件")
-        val base = name.substringBeforeLast('.')
+    private fun importOne(uri: Uri, name: String, onBackup: (PendingRestore) -> Unit): List<QuestionBank> {
+        val stream = appContext.contentResolver.openInputStream(uri)?.buffered() ?: throw Exception("无法读取文件")
+        return stream.use { importStream(it, name.substringBeforeLast('.'), onBackup) }
+    }
+
+    private fun importStream(stream: BufferedInputStream, base: String, onBackup: (PendingRestore) -> Unit): List<QuestionBank> {
         // ZIP 文件以 PK 开头
-        val isZip = bytes.size > 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+        stream.mark(4)
+        val isZip = stream.read() == 0x50 && stream.read() == 0x4B
+        stream.reset()
         if (!isZip) {
-            val b = BankParser.parse(String(bytes, Charsets.UTF_8), base).copy(importedAt = System.currentTimeMillis())
+            val b = BankParser.parse(stream.readBytes().toString(Charsets.UTF_8), base).copy(importedAt = System.currentTimeMillis())
             save(b, null)
             return listOf(b)
         }
         val temp = File(appContext.cacheDir, "import-" + System.nanoTime()).apply { mkdirs() }
+        var keepTemp = false
         try {
-            unzip(bytes, temp)
+            unzip(stream, temp)
+            // 全局备份：先读取校验，确认后再恢复
+            BackupCodec.locate(temp)?.let { root ->
+                val content = BackupCodec.read(root)
+                keepTemp = true
+                onBackup(PendingRestore(content, temp))
+                return emptyList()
+            }
             val jsons = temp.walkTopDown().filter { it.isFile && it.extension.equals("json", true) }.toList()
             val preferred = jsons.filter { it.name.equals("bank.json", true) }
             val candidates = (preferred.ifEmpty { jsons }).sortedBy { it.path }
@@ -469,13 +606,13 @@ object QuizStore {
             if (result.isEmpty() && last != null) throw last
             return result
         } finally {
-            temp.deleteRecursively()
+            if (!keepTemp) temp.deleteRecursively()
         }
     }
 
-    private fun unzip(bytes: ByteArray, dest: File) {
+    private fun unzip(stream: InputStream, dest: File) {
         // 未设置 UTF-8 标记的文件名按 GBK 解码（Windows 中文压缩包）
-        ZipInputStream(bytes.inputStream(), Charset.forName("GBK")).use { zis ->
+        ZipInputStream(stream, Charset.forName("GBK")).use { zis ->
             while (true) {
                 val e = zis.nextEntry ?: break
                 val n = e.name.replace('\\', '/')

@@ -19,6 +19,8 @@ final class QuizSession: ObservableObject, Identifiable {
     @Published private(set) var pending: [Int: Set<String>] = [:]
     @Published private(set) var results: [Int: Bool] = [:]
     @Published private(set) var answers: [Int: [String]] = [:]
+    /// 背题时已点开答案的题
+    @Published private(set) var revealed: Set<Int> = []
 
     private let store: QuizStore
     private var persistsProgress = true
@@ -47,7 +49,14 @@ final class QuizSession: ObservableObject, Identifiable {
 
     func isAnswered(_ i: Int) -> Bool { results[i] != nil }
     var currentAnswered: Bool { isAnswered(index) }
-    var revealCurrent: Bool { recite || currentAnswered }
+    var revealCurrent: Bool { isRevealed(index) }
+
+    /// 该题是否按背题方式练习：手动开启背题模式，或遇到填空题 / 简答题时自动开启
+    func isReciting(_ i: Int) -> Bool { recite || questions[i].type.isSubjective }
+    var currentReciting: Bool { isReciting(index) }
+    /// 答案是否已显示：背题时需点「查看答案」，普通练习作答后显示
+    func isRevealed(_ i: Int) -> Bool { isAnswered(i) || revealed.contains(i) }
+    func reveal() { revealed.insert(index) }
     var currentResult: Bool? { results[index] }
     var currentPending: Set<String> { pending[index] ?? [] }
     var currentUserAnswer: [String] { answers[index] ?? [] }
@@ -67,10 +76,10 @@ final class QuizSession: ObservableObject, Identifiable {
         let idx = i ?? index
         let q = questions[idx]
         let answered = isAnswered(idx)
-        if answered || recite {
+        if isRevealed(idx) {
             let userKeys = answers[idx] ?? []
             if q.answer.contains(key) {
-                if recite && !answered { return .correct }
+                if !answered { return .correct }
                 return userKeys.contains(key) ? .correct : .missed
             }
             if userKeys.contains(key) { return .wrong }
@@ -84,8 +93,10 @@ final class QuizSession: ObservableObject, Identifiable {
     /// 点击选项。单选/判断题直接提交并返回结果；多选题只切换选择返回 nil
     @discardableResult
     func tapOption(_ key: String) -> Bool? {
-        guard !currentAnswered, !recite else { return nil }
+        guard !currentAnswered, !currentReciting else { return nil }
         switch current.type {
+        case .fill, .essay:
+            return nil
         case .single, .judge:
             return submit([key])
         case .multiple:
@@ -98,10 +109,21 @@ final class QuizSession: ObservableObject, Identifiable {
 
     @discardableResult
     func submitPending() -> Bool? {
-        guard !currentAnswered, !recite else { return nil }
+        guard !currentAnswered, !currentReciting else { return nil }
         let keys = Array(currentPending).sorted()
         guard !keys.isEmpty else { return nil }
         return submit(keys)
+    }
+
+    /// 主观题看完答案后的自我评价：掌握记为答对，没掌握加入错题本
+    @discardableResult
+    func selfRate(_ mastered: Bool) -> Bool? {
+        guard current.type.isSubjective, !currentAnswered else { return nil }
+        revealed.insert(index)
+        answers[index] = []
+        results[index] = mastered
+        store.recordAnswer(currentRef, selected: [], correct: mastered)
+        return mastered
     }
 
     private func submit(_ keys: [String]) -> Bool {
@@ -146,6 +168,7 @@ final class QuizSession: ObservableObject, Identifiable {
         pending = [:]
         results = [:]
         answers = [:]
+        revealed = []
         refs = newRefs.filter { store.question($0) != nil }
         questions = qs
         index = 0

@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.1"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -26,6 +26,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - Shared
+      - WidgetShared
       - App
       - Resources
       - path: web
@@ -35,6 +36,7 @@ targets:
       path: Generated/Shuati-Info.plist
       properties:
         CFBundleDisplayName: 刷题
+        ShuatiFlavor: main
         CFBundleDevelopmentRegion: zh_CN
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -66,6 +68,8 @@ targets:
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - public.json
+    dependencies:
+      - target: ShuatiWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shuati.app
@@ -77,6 +81,7 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - Shared
+      - WidgetShared
       - Lite
       - Resources
       - path: web
@@ -86,6 +91,7 @@ targets:
       path: Generated/ShuatiLite-Info.plist
       properties:
         CFBundleDisplayName: 刷题兼容版
+        ShuatiFlavor: lite
         CFBundleDevelopmentRegion: zh_CN
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -117,10 +123,60 @@ targets:
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - public.json
+    dependencies:
+      - target: ShuatiLiteWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shuati.lite
         PRODUCT_NAME: ShuatiLite
+
+  ShuatiWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - WidgetShared
+      - Widget
+    info:
+      path: Generated/ShuatiWidget-Info.plist
+      properties:
+        CFBundleDisplayName: 刷题
+        CFBundleDevelopmentRegion: zh_CN
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ShuatiFlavor: main
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shuati.app.widget
+        PRODUCT_NAME: ShuatiWidget
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+
+  ShuatiLiteWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "14.0"
+    sources:
+      - WidgetShared
+      - Widget
+    info:
+      path: Generated/ShuatiLiteWidget-Info.plist
+      properties:
+        CFBundleDisplayName: 刷题兼容版
+        CFBundleDevelopmentRegion: zh_CN
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ShuatiFlavor: lite
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shuati.lite.widget
+        PRODUCT_NAME: ShuatiLiteWidget
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
 
 schemes:
   Shuati:

@@ -176,6 +176,13 @@ object AiClient {
     }.getOrElse { s.take(300).ifEmpty { "未知错误" } }
 
     fun prompt(q: Question, userAnswer: List<String>?): String {
+        if (q.type.isSubjective) {
+            val s = StringBuilder("请讲解下面这道${q.type.title}。\n\n【题目】\n${q.stem}\n")
+            s.append(if (q.answer.isEmpty()) "\n（题库没有提供参考答案，请先给出准确、完整的答案）\n" else "\n【参考答案】\n${q.answerDisplay}\n")
+            q.explanation?.takeIf { it.isNotBlank() }?.let { s.append("【参考解析】$it\n") }
+            s.append("\n请用 Markdown 按以下结构输出，总字数控制在 500 字以内：\n### 考点\n### 答案要点\n### 解析\n### 记忆技巧")
+            return s.toString()
+        }
         val sb = StringBuilder("请讲解下面这道${q.type.title}。\n\n【题干】\n${q.stem}\n\n【选项】\n")
         q.options.forEach { sb.append("${it.key}. ${it.text}\n") }
         sb.append("\n【正确答案】${q.answerDisplay}\n")

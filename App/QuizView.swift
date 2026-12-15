@@ -18,8 +18,6 @@ struct QuizView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground(speed: 0.25)
-
             VStack(spacing: 0) {
                 topBar
                     .padding(.horizontal)
@@ -35,6 +33,8 @@ struct QuizView: View {
                                      index: session.index,
                                      onTapOption: handleTap,
                                      onSubmit: handleSubmit,
+                                     onReveal: handleReveal,
+                                     onRate: handleRate,
                                      onAI: { Feedback.tap(); showAI = true })
                             .id(session.index)
                             .transition(.asymmetric(
@@ -44,9 +44,14 @@ struct QuizView: View {
                     .modifier(ShakeEffect(animatableData: shake))
                     .padding(.horizontal)
                     .padding(.top, 14)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, 16)
                 }
                 .scrollIndicators(.hidden)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    bottomBar
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
+                }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 30)
                         .onEnded { v in
@@ -55,13 +60,6 @@ struct QuizView: View {
                             if v.translation.width > 60 { goPrev() }
                         }
                 )
-            }
-
-            VStack {
-                Spacer()
-                bottomBar
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
             }
 
             ConfettiView(trigger: sparkle, count: 36, origin: UnitPoint(x: 0.5, y: 0.45), duration: 1.4)
@@ -78,6 +76,7 @@ struct QuizView: View {
                     .zIndex(10)
             }
         }
+        .background(AuroraBackground(speed: 0.25))
         .sheet(isPresented: $showSheet) {
             AnswerSheetView(session: session) { i in
                 showSheet = false
@@ -97,16 +96,10 @@ struct QuizView: View {
     private var topBar: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Button {
+                CircleGlassButton(icon: "xmark") {
                     Feedback.tap()
                     dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.headline)
-                        .frame(width: 40, height: 40)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(session.title)
@@ -118,7 +111,7 @@ struct QuizView: View {
                             .foregroundStyle(Theme.accent)
                         Text("/ \(session.count)")
                             .foregroundStyle(.secondary)
-                        if session.recite {
+                        if session.currentReciting {
                             Text("· 背题").foregroundStyle(Theme.violet)
                         }
                     }
@@ -129,32 +122,17 @@ struct QuizView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassCapsule()
 
-                Button {
+                CircleGlassButton(icon: "square.grid.3x3.fill") {
                     Feedback.tap()
                     showSheet = true
-                } label: {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .font(.headline)
-                        .frame(width: 40, height: 40)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
 
                 let fav = store.isFavorite(session.currentRef)
-                Button {
+                CircleGlassButton(icon: fav ? "star.fill" : "star", color: fav ? Theme.gold : .primary, bounce: favBounce) {
                     let now = store.toggleFavorite(session.currentRef)
                     if now { Feedback.favorite() } else { Feedback.tap() }
                     favBounce += 1
-                } label: {
-                    Image(systemName: fav ? "star.fill" : "star")
-                        .font(.headline)
-                        .foregroundStyle(fav ? Theme.gold : .primary)
-                        .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.bounce, value: favBounce)
-                        .frame(width: 40, height: 40)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
             }
         }
     }
@@ -164,15 +142,7 @@ struct QuizView: View {
     private var bottomBar: some View {
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
-                Button {
-                    goPrev()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.headline)
-                        .frame(width: 50, height: 50)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                CircleGlassButton(icon: "chevron.left", size: 52) { goPrev() }
                 .disabled(session.isFirst)
 
                 HStack(spacing: 14) {
@@ -185,7 +155,7 @@ struct QuizView: View {
                 }
                 .font(.subheadline.weight(.bold).monospacedDigit())
                 .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(height: 52)
                 .glassCapsule()
 
                 if session.isLast {
@@ -194,22 +164,16 @@ struct QuizView: View {
                     } label: {
                         Label("完成", systemImage: "flag.checkered")
                             .font(.headline)
-                            .padding(.horizontal, 8)
-                            .frame(height: 38)
+                            .foregroundStyle(.white)
+                            .fixedSize()
+                            .padding(.horizontal, 18)
+                            .frame(height: 52)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.accent)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.tint(Theme.accent).interactive(), in: Capsule())
                     .transition(.scale.combined(with: .opacity))
                 } else {
-                    Button {
-                        goNext()
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.headline)
-                            .frame(width: 50, height: 50)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    CircleGlassButton(icon: "chevron.right", size: 52) { goNext() }
                 }
             }
         }
@@ -222,7 +186,7 @@ struct QuizView: View {
 
     private func handleTap(_ key: String) {
         let q = session.current
-        if q.type == .multiple && !session.currentAnswered && !session.recite {
+        if q.type == .multiple && !session.currentAnswered && !session.currentReciting {
             Feedback.select()
             withAnimation(.spring(response: 0.3, dampingFraction: 0.65)) {
                 session.tapOption(key)
@@ -241,6 +205,17 @@ struct QuizView: View {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
             result = session.submitPending()
         }
+        if let r = result { react(r) }
+    }
+
+    private func handleReveal() {
+        Feedback.tap()
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { session.reveal() }
+    }
+
+    private func handleRate(_ mastered: Bool) {
+        var result: Bool?
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { result = session.selfRate(mastered) }
         if let r = result { react(r) }
     }
 
@@ -316,13 +291,16 @@ struct QuestionPage: View {
     let index: Int
     let onTapOption: (String) -> Void
     let onSubmit: () -> Void
+    let onReveal: () -> Void
+    let onRate: (Bool) -> Void
     let onAI: () -> Void
 
     var body: some View {
         let q = session.question(at: index)
         let ref = session.ref(at: index)
         let answered = session.isAnswered(index)
-        let reveal = answered || session.recite
+        let reciting = session.isReciting(index)
+        let reveal = session.isRevealed(index)
 
         VStack(alignment: .leading, spacing: 16) {
             // 题干卡片
@@ -361,19 +339,37 @@ struct QuestionPage: View {
             .glassCard(28)
 
             // 选项
-            GlassEffectContainer(spacing: 12) {
-                VStack(spacing: 12) {
-                    ForEach(q.options) { opt in
-                        OptionRow(option: opt,
-                                  state: session.optionState(opt.key, at: index),
-                                  isJudge: q.type == .judge) {
-                            onTapOption(opt.key)
+            if !q.options.isEmpty {
+                GlassEffectContainer(spacing: 12) {
+                    VStack(spacing: 12) {
+                        ForEach(q.options) { opt in
+                            OptionRow(option: opt,
+                                      state: session.optionState(opt.key, at: index),
+                                      isJudge: q.type == .judge) {
+                                onTapOption(opt.key)
+                            }
                         }
                     }
                 }
             }
 
-            if q.type == .multiple && !reveal {
+            if reciting && !reveal {
+                VStack(spacing: 8) {
+                    Button(action: onReveal) {
+                        Label("查看答案", systemImage: "eye.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.violet)
+                    Text("先想一想答案，再点开核对").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .transition(.scale(scale: 0.95).combined(with: .opacity))
+            }
+
+            if q.type == .multiple && !reveal && !reciting {
                 Button(action: onSubmit) {
                     Label("提交答案", systemImage: "paperplane.fill")
                         .font(.headline)
@@ -388,7 +384,14 @@ struct QuestionPage: View {
 
             if reveal {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let result = session.results[index] {
+                    if q.type.isSubjective {
+                        ReferenceAnswerCard(answer: q.referenceAnswer)
+                        if answered {
+                            RatedBanner(mastered: session.results[index] == true)
+                        } else {
+                            SelfRateBar(onRate: onRate)
+                        }
+                    } else if let result = session.results[index] {
                         ResultBanner(correct: result, answer: q.answerDisplay, mine: q.display(for: session.answers[index] ?? []))
                     } else {
                         ResultBanner(correct: nil, answer: q.answerDisplay, mine: nil)
@@ -429,6 +432,64 @@ struct QuestionPage: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: reveal)
+    }
+}
+
+/// 填空题 / 简答题的参考答案
+struct ReferenceAnswerCard: View {
+    let answer: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("参考答案", systemImage: "text.badge.checkmark")
+                .font(.headline)
+                .foregroundStyle(Theme.correct)
+            Text(answer)
+                .font(.body.weight(.medium))
+                .lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(24, tint: Theme.correct.opacity(0.12))
+    }
+}
+
+/// 主观题自评：用于统计进度和错题本
+struct SelfRateBar: View {
+    let onRate: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            button("没掌握", "xmark", Theme.wrong, false)
+            button("掌握了", "checkmark", Theme.correct, true)
+        }
+    }
+
+    private func button(_ title: String, _ icon: String, _ color: Color, _ value: Bool) -> some View {
+        Button { onRate(value) } label: {
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(color)
+    }
+}
+
+struct RatedBanner: View {
+    let mastered: Bool
+
+    var body: some View {
+        Label(mastered ? "已标记为掌握" : "没掌握，已加入错题本",
+              systemImage: mastered ? "checkmark.seal.fill" : "bookmark.fill")
+            .font(.headline)
+            .foregroundStyle(mastered ? Theme.correct : Theme.wrong)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassCard(22, tint: (mastered ? Theme.correct : Theme.wrong).opacity(0.14))
     }
 }
 

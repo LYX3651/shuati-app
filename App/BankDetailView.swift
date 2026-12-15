@@ -41,7 +41,7 @@ struct BankDetailView: View {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("背题模式").font(.headline)
-                            Text("直接显示答案与解析，适合快速记忆").font(.caption).foregroundStyle(.secondary)
+                            Text("先看题目，点「查看答案」再显示答案和解析").font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: {
                         Image(systemName: recite ? "eye.fill" : "eye")
@@ -162,7 +162,8 @@ struct BankDetailView: View {
 
     private func typeBreakdown(_ bank: QuestionBank) -> some View {
         let counts = QuestionType.allCases.map { t in (t, bank.questions.filter { $0.type == t }.count) }
-        return HStack(spacing: 10) {
+            .filter { $0.1 > 0 }
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
             ForEach(Array(counts.enumerated()), id: \.offset) { _, item in
                 VStack(spacing: 6) {
                     TypeBadge(type: item.0)

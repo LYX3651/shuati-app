@@ -15,6 +15,9 @@ object FormatHelp {
 - single：单选题
 - multiple：多选题
 - judge：判断题（答案写 正确/错误、对/错 或 true/false）
+- fill：填空题（题干用 ____ 表示空；多个空时答案写成数组，按顺序排列）
+- essay：简答题（answer 写参考答案）
+- 填空题和简答题会自动进入背题模式：先看题，点「查看答案」再核对
 
 ## bank.json 示例
 
@@ -48,6 +51,18 @@ object FormatHelp {
       "type": "judge",
       "stem": "判断题题干",
       "answer": "正确"
+    },
+    {
+      "id": "4",
+      "type": "fill",
+      "stem": "题干中的第一空____，第二空____。",
+      "answer": ["第一空答案", "第二空答案"]
+    },
+    {
+      "id": "5",
+      "type": "essay",
+      "stem": "简答题题干",
+      "answer": "参考答案，可以分点书写"
     }
   ]
 }

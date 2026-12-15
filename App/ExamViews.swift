@@ -13,8 +13,7 @@ struct ExamHomeView: View {
     @State private var hint: String?
 
     private var poolCount: Int {
-        if let id = bankId { return store.bank(id)?.questions.count ?? 0 }
-        return store.totalQuestions
+        store.examPoolCount(bankId: bankId)
     }
 
     var body: some View {
@@ -73,7 +72,7 @@ struct ExamHomeView: View {
     private func start() {
         let cfg = ExamConfig(bankId: bankId, minutes: minutes, count: count, shuffleOptions: shuffle)
         guard let s = ExamSession(config: cfg, store: store) else {
-            hint = "没有可以抽取的题目，请先导入题库"
+            hint = "没有可以抽取的客观题，请先导入包含单选、多选或判断题的题库"
             return
         }
         Feedback.tap()
@@ -156,7 +155,7 @@ struct ExamConfigCard: View {
             }
             .tint(Theme.accent)
 
-            Text("题库共 \(poolCount) 题 · 平均每题约 \(count == 0 ? 0 : minutes * 60 / max(count, 1)) 秒 · 交卷后自动分析薄弱知识点")
+            Text("可抽 \(poolCount) 道客观题 · 平均每题约 \(count == 0 ? 0 : minutes * 60 / max(count, 1)) 秒 · 交卷后自动分析薄弱知识点")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -271,8 +270,6 @@ struct ExamView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground(speed: 0.2)
-
             VStack(spacing: 0) {
                 topBar.padding(.horizontal).padding(.top, 8)
                 GradientProgressBar(progress: session.progress, height: 6)
@@ -287,9 +284,12 @@ struct ExamView: View {
                             removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
                         .padding(.horizontal)
                         .padding(.top, 14)
-                        .padding(.bottom, 120)
+                        .padding(.bottom, 16)
                 }
                 .scrollIndicators(.hidden)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    bottomBar.padding(.horizontal).padding(.vertical, 8)
+                }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 30).onEnded { v in
                         guard abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
@@ -298,12 +298,8 @@ struct ExamView: View {
                     }
                 )
             }
-
-            VStack {
-                Spacer()
-                bottomBar.padding(.horizontal).padding(.bottom, 8)
-            }
         }
+        .background(AuroraBackground(speed: 0.2))
         .task { await watchClock() }
         .sheet(isPresented: $showSheet) {
             ExamAnswerSheet(session: session, onPick: { i in
@@ -799,7 +795,7 @@ struct ExamScoreCard: View {
             }
             .frame(width: 170, height: 170)
 
-            Text(record.title).font(.headline)
+            Text(record.title).font(.headline).multilineTextAlignment(.center)
             HStack(spacing: 8) {
                 Text(record.date.formatted(date: .abbreviated, time: .shortened))
                 if record.timedOut {

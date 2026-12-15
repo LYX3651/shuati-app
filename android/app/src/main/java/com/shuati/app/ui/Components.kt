@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuati.app.data.QuestionType
+import com.shuati.app.data.Settings
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -84,6 +85,8 @@ object C {
         QuestionType.single -> Accent
         QuestionType.multiple -> Violet
         QuestionType.judge -> Cyan
+        QuestionType.fill -> Color(0xFF29B39E)
+        QuestionType.essay -> Color(0xFFF58538)
     }
 }
 
@@ -106,15 +109,24 @@ fun ShuatiTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
+    if (Settings.animatedBackground) {
+        val tr = rememberInfiniteTransition(label = "aurora")
+        val t = tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "t")
+        AuroraLayer(modifier) { t.value }
+    } else {
+        AuroraLayer(modifier) { 0.8f }
+    }
+}
+
+@Composable
+private fun AuroraLayer(modifier: Modifier, phase: () -> Float) {
     val dark = isSystemInDarkTheme()
-    val tr = rememberInfiniteTransition(label = "aurora")
-    val t = tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "t")
     val base = if (dark) listOf(Color(0xFF0B0920), Color(0xFF1C0F3A), Color(0xFF0A1530))
     else listOf(Color(0xFFDCE3FF), Color(0xFFF0E2FF), Color(0xFFD8F2FF))
     val blobs = if (dark) listOf(C.Violet.copy(alpha = 0.45f), C.Pink.copy(alpha = 0.30f), C.Cyan.copy(alpha = 0.28f))
     else listOf(C.Violet.copy(alpha = 0.32f), C.Pink.copy(alpha = 0.30f), C.Cyan.copy(alpha = 0.30f))
     Canvas(modifier.fillMaxSize()) {
-        val v = t.value
+        val v = phase()
         drawRect(Brush.linearGradient(base, Offset.Zero, Offset(size.width, size.height)))
         val w = size.width
         val h = size.height

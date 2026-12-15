@@ -11,10 +11,12 @@ final class QuizStore: ObservableObject {
     @Published var exams: [ExamRecord] = []
     @Published var importNotice: ImportNotice?
     @Published private(set) var isImporting = false
+    /// 等待确认的全局备份
+    @Published var pendingRestore: PendingRestore?
 
     private var bankIndex: [String: Int] = [:]
     private var questionIndex: [String: [String: Int]] = [:]
-    private let ioQueue = DispatchQueue(label: "com.shuati.store.io", qos: .utility)
+    let ioQueue = DispatchQueue(label: "com.shuati.store.io", qos: .utility)
 
     private let fm = FileManager.default
 
@@ -45,13 +47,18 @@ final class QuizStore: ObservableObject {
     }
 
     private init() {
+        BackupCodec.recoverIfNeeded(banksURL: banksURL)
         try? fm.createDirectory(at: banksURL, withIntermediateDirectories: true)
         loadUserData()
         loadBanks()
         seedSampleIfNeeded()
         loadExams()
         NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
-                                               object: nil, queue: .main) { [weak self] _ in self?.flushSave() }
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.flushSave()
+            self?.publishWidget(force: true)
+        }
+        DispatchQueue.main.async { [weak self] in self?.publishWidget(force: true) }
     }
 
     // MARK: - 加载
@@ -115,12 +122,19 @@ final class QuizStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 
+    /// 合并了顺序练习进度的完整用户数据
+    var userSnapshot: UserData {
+        var snapshot = user
+        for (k, v) in QuizStore.sequenceOverrides { snapshot.sequence[k] = v }
+        return snapshot
+    }
+
     func flushSave() {
         pendingSave?.cancel()
         pendingSave = nil
-        var snapshot = user
-        for (k, v) in QuizStore.sequenceOverrides { snapshot.sequence[k] = v }
+        let snapshot = userSnapshot
         let url = userDataURL
+        publishWidget()
         ioQueue.async {
             if let data = try? BankParser.makeEncoder().encode(snapshot) {
                 try? data.write(to: url, options: .atomic)
@@ -128,7 +142,61 @@ final class QuizStore: ObservableObject {
         }
     }
 
+    func setImporting(_ v: Bool) { isImporting = v }
+
+    /// 恢复备份：整体替换内存数据并落盘
+    func replaceAll(banks list: [QuestionBank], user u: UserData, exams e: [ExamRecord]) {
+        QuizStore.sequenceOverrides = [:]
+        ImageCache.clear()
+        user = u
+        setBanks(list.sorted { ($0.importedAt ?? .distantPast) > ($1.importedAt ?? .distantPast) })
+        exams = e.sorted { $0.date > $1.date }
+        flushSave()
+        saveExams()
+        publishWidget(force: true)
+    }
+
+    // MARK: - 桌面小组件
+
+    /// 把最新统计交给桌面小组件
+    func publishWidget(force: Bool = false) {
+        let studied = lastStudied
+        let list = banks.map { b -> WidgetBank in
+            let s = stats(for: b.id)
+            return WidgetBank(id: b.id, title: b.title, total: s.total, answered: s.answered, correct: s.correct,
+                              lastStudied: studied[b.id])
+        }
+        let recent = Set(WidgetSnapshot.recentKeys(400))
+        WidgetBridge.shared.publish(WidgetSnapshot(updatedAt: Date(),
+                                                   daily: user.daily.filter { recent.contains($0.key) },
+                                                   dailyCorrect: user.dailyCorrect.filter { recent.contains($0.key) },
+                                                   wrongCount: wrongCount,
+                                                   banks: list),
+                                    force: force)
+    }
+
+    /// 每个题库最近一次做题的时间
+    private var lastStudied: [String: Date] {
+        var result: [String: Date] = [:]
+        for (k, r) in user.records {
+            guard let id = QRef(key: k)?.bankId else { continue }
+            if let d = result[id], d >= r.date { continue }
+            result[id] = r.date
+        }
+        return result
+    }
+
     // MARK: - 查询
+
+    /// 有错题的题库（按题库分组）
+    var wrongGroups: [BankGroup] {
+        banks.map { BankGroup(bankId: $0.id, title: $0.title, count: wrongRefs(bankId: $0.id).count) }.filter { $0.count > 0 }
+    }
+
+    /// 有收藏的题库（按题库分组）
+    var favoriteGroups: [BankGroup] {
+        banks.map { BankGroup(bankId: $0.id, title: $0.title, count: favoriteRefs(bankId: $0.id).count) }.filter { $0.count > 0 }
+    }
 
     func bank(_ id: String) -> QuestionBank? {
         guard let i = bankIndex[id], i < banks.count else { return nil }
@@ -401,6 +469,7 @@ final class QuizStore: ObservableObject {
         user = u
         saveUser()
         setBanks(banks.filter { $0.id != id })
+        publishWidget(force: true)
     }
 
     func renameBank(_ id: String, title: String) {
@@ -462,11 +531,17 @@ final class QuizStore: ObservableObject {
         ioQueue.async {
             var imported: [QuestionBank] = []
             var errors: [String] = []
+            var restore: PendingRestore?
             for url in urls {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    imported += try QuizStore.importFile(url, banksURL: banksURL)
+                    switch try QuizStore.importFile(url, banksURL: banksURL) {
+                    case .banks(let list): imported += list
+                    case .backup(let p):
+                        if let old = restore { try? FileManager.default.removeItem(at: old.tempDir) }
+                        restore = p
+                    }
                 } catch {
                     errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
                 }
@@ -480,6 +555,13 @@ final class QuizStore: ObservableObject {
                     var list = self.banks.filter { !ids.contains($0.id) }
                     list.insert(contentsOf: imported, at: 0)
                     self.setBanks(list)
+                    self.publishWidget(force: true)
+                }
+                if let r = restore {
+                    self.cancelRestore()
+                    self.pendingRestore = r
+                    // 只选了备份文件：等用户确认，不弹导入结果
+                    if imported.isEmpty && errors.isEmpty { return }
                 }
                 let total = imported.reduce(0) { $0 + $1.questions.count }
                 if errors.isEmpty {
@@ -498,7 +580,12 @@ final class QuizStore: ObservableObject {
         }
     }
 
-    private static func importFile(_ url: URL, banksURL: URL) throws -> [QuestionBank] {
+    private enum ImportResult {
+        case banks([QuestionBank])
+        case backup(PendingRestore)
+    }
+
+    private static func importFile(_ url: URL, banksURL: URL) throws -> ImportResult {
         let fm = FileManager.default
         let ext = url.pathExtension.lowercased()
         let baseName = url.deletingPathExtension().lastPathComponent
@@ -508,13 +595,21 @@ final class QuizStore: ObservableObject {
             var bank = try BankParser.parse(data: data, fallbackTitle: baseName)
             bank.importedAt = Date()
             try save(bank, assetsFrom: nil, banksURL: banksURL)
-            return [bank]
+            return .banks([bank])
         }
 
         // 解压 ZIP
         let temp = fm.temporaryDirectory.appendingPathComponent("import-" + UUID().uuidString, isDirectory: true)
-        defer { try? fm.removeItem(at: temp) }
+        var keepTemp = false
+        defer { if !keepTemp { try? fm.removeItem(at: temp) } }
         try MiniZip.extract(zipURL: url, to: temp)
+
+        // 全局备份：先读取校验，确认后再恢复
+        if let root = BackupCodec.locate(in: temp) {
+            let content = try BackupCodec.read(from: root)
+            keepTemp = true
+            return .backup(PendingRestore(content: content, tempDir: temp))
+        }
 
         var jsonFiles: [URL] = []
         if let e = fm.enumerator(at: temp, includingPropertiesForKeys: nil) {
@@ -544,7 +639,7 @@ final class QuizStore: ObservableObject {
             }
         }
         if result.isEmpty, let e = lastError { throw e }
-        return result
+        return .banks(result)
     }
 
     private static func save(_ bank: QuestionBank, assetsFrom dir: URL?, banksURL: URL) throws {

@@ -38,6 +38,7 @@ object Settings {
         promptState.value = prefs.getString("aiPrompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT
         temperatureState.value = prefs.getFloat("aiTemp", 0.7f)
         webSearchState.value = prefs.getBoolean("webSearch", true)
+        animatedState.value = prefs.getBoolean("animatedBackground", true)
         engineState.value = runCatching { SearchEngine.valueOf(prefs.getString("searchEngine", "bocha") ?: "bocha") }.getOrDefault(SearchEngine.bocha)
         searchKeyState.value = prefs.getString("searchKey_" + engineState.value.name, "") ?: ""
     }
@@ -52,6 +53,7 @@ object Settings {
     private val promptState = mutableStateOf(DEFAULT_PROMPT)
     private val temperatureState = mutableStateOf(0.7f)
     private val webSearchState = mutableStateOf(true)
+    private val animatedState = mutableStateOf(true)
     private val engineState = mutableStateOf(SearchEngine.bocha)
     private val searchKeyState = mutableStateOf("")
 
@@ -83,6 +85,10 @@ object Settings {
         get() = temperatureState.value
         set(v) { temperatureState.value = v; prefs.edit().putFloat("aiTemp", v).apply() }
 
+    var animatedBackground: Boolean
+        get() = animatedState.value
+        set(v) { animatedState.value = v; prefs.edit().putBoolean("animatedBackground", v).apply() }
+
     /** 允许 AI 联网搜索 */
     var webSearchEnabled: Boolean
         get() = webSearchState.value
@@ -100,6 +106,35 @@ object Settings {
 
     val aiConfigured: Boolean
         get() = aiKey.isNotBlank() && aiBaseURL.isNotBlank() && aiModel.isNotBlank()
+
+    /** 导出全部设置（含 Key），字段与 iOS 版一致 */
+    fun backup() = BackupSettings(
+        soundEnabled = soundEnabled, hapticsEnabled = hapticsEnabled, autoRemoveThreshold = autoRemoveThreshold,
+        autoNextOnCorrect = autoNextOnCorrect, animatedBackground = animatedBackground,
+        aiBaseURL = aiBaseURL, aiModel = aiModel, aiSystemPrompt = aiPrompt,
+        aiTemperature = Math.round(aiTemperature * 100) / 100.0, aiKey = aiKey,
+        webSearchEnabled = webSearchEnabled, searchEngine = searchEngine.name,
+        searchKeys = SearchEngine.values().associate { it.name to (prefs.getString("searchKey_" + it.name, "") ?: "") }
+    )
+
+    fun apply(b: BackupSettings) {
+        b.soundEnabled?.let { soundEnabled = it }
+        b.hapticsEnabled?.let { hapticsEnabled = it }
+        b.autoRemoveThreshold?.let { autoRemoveThreshold = it }
+        b.autoNextOnCorrect?.let { autoNextOnCorrect = it }
+        b.animatedBackground?.let { animatedBackground = it }
+        b.aiBaseURL?.let { aiBaseURL = it }
+        b.aiModel?.let { aiModel = it }
+        b.aiSystemPrompt?.let { aiPrompt = it }
+        b.aiTemperature?.let { aiTemperature = it.toFloat() }
+        b.aiKey?.let { aiKey = it }
+        b.webSearchEnabled?.let { webSearchEnabled = it }
+        b.searchKeys?.forEach { (k, v) ->
+            if (SearchEngine.values().any { it.name == k }) prefs.edit().putString("searchKey_$k", v).apply()
+        }
+        // 重新选择一次，让界面读到新的 Key
+        searchEngine = SearchEngine.values().firstOrNull { it.name == b.searchEngine } ?: searchEngine
+    }
 
     fun apply(p: AIPreset) {
         aiBaseURL = p.baseURL

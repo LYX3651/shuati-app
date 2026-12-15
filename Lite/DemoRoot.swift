@@ -1,0 +1,26 @@
+#if DEBUG
+import SwiftUI
+
+struct DemoRoot: View {
+    let name: String
+
+    var body: some View {
+        content
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if name == "fill", let s = Demo.session(.fill) {
+            LiteQuizView(session: s)
+        } else if name == "essay", let s = Demo.session(.essay, reveal: true) {
+            LiteQuizView(session: s)
+        } else if name == "wrong" {
+            LiteListView(isWrong: true)
+        } else if name == "settings" {
+            LiteSettingsView()
+        } else {
+            LiteRootView().onAppear { if name == "backup" { Demo.runBackup() } }
+        }
+    }
+}
+#endif

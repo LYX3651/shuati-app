@@ -6,7 +6,12 @@ import kotlinx.serialization.Serializable
 enum class QuestionType(val title: String, val short: String) {
     single("单选题", "单选"),
     multiple("多选题", "多选"),
-    judge("判断题", "判断")
+    judge("判断题", "判断"),
+    fill("填空题", "填空"),
+    essay("简答题", "简答");
+
+    /** 主观题：无法自动判分，按背题方式练习 */
+    val isSubjective: Boolean get() = this == fill || this == essay
 }
 
 @Serializable
@@ -23,7 +28,15 @@ data class Question(
     val chapter: String? = null,
     val image: String? = null
 ) {
-    val answerDisplay: String get() = display(answer)
+    val answerDisplay: String
+        get() = when (type) {
+            QuestionType.essay -> answer.joinToString("\n")
+            QuestionType.fill -> if (answer.size > 1) answer.mapIndexed { i, s -> "(${i + 1}) $s" }.joinToString("\n") else answer.firstOrNull().orEmpty()
+            else -> display(answer)
+        }
+
+    /** 主观题参考答案（缺失时给出提示） */
+    val referenceAnswer: String get() = answerDisplay.ifEmpty { "题库没有提供参考答案，可以使用 AI 讲解" }
 
     fun display(keys: List<String>): String {
         if (keys.isEmpty()) return "未作答"
@@ -88,6 +101,9 @@ data class UserData(
     val daily: Map<String, Int> = emptyMap(),
     val dailyCorrect: Map<String, Int> = emptyMap()
 )
+
+/** 错题本 / 收藏按题库分组后的一项 */
+data class BankGroup(val bankId: String, val title: String, val count: Int)
 
 data class BankStats(
     val total: Int,

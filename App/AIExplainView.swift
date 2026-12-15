@@ -152,9 +152,11 @@ struct AIExplainView: View {
             HStack {
                 TypeBadge(type: question.type)
                 Spacer()
-                Text("答案 \(question.answerDisplay)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.correct)
+                if !question.type.isSubjective {
+                    Text("答案 \(question.answerDisplay)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.correct)
+                }
             }
             Text(question.stem)
                 .font(.subheadline.weight(.medium))

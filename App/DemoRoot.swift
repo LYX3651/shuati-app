@@ -1,0 +1,37 @@
+#if DEBUG
+import SwiftUI
+
+struct DemoRoot: View {
+    let name: String
+
+    var body: some View {
+        switch name {
+        case "quiz": quiz(Demo.session(.single))
+        case "multiple": quiz(Demo.session(.multiple))
+        case "fill": quiz(Demo.session(.fill))
+        case "essay": quiz(Demo.session(.essay, reveal: true))
+        case "recite": quiz(Demo.session(.single, recite: true))
+        case "last": quiz(lastSession)
+        case "wrong": QuestionListScreen(kind: .wrong)
+        case "wrongbank": NavigationStack { BankQuestionListView(kind: .wrong, bankId: "law-2026") }
+        case "bank": NavigationStack { BankDetailView(bankId: "law-2026") }
+        case "exam": ExamHomeView()
+        case "examrun": if let s = ExamSession(config: ExamConfig(), store: QuizStore.shared) { ExamView(session: s) { _ in } }
+        case "settings": SettingsView()
+        case "widgets": DemoWidgets()
+        default: RootView().onAppear { if name == "backup" { Demo.runBackup() } }
+        }
+    }
+
+    private var lastSession: QuizSession? {
+        let s = Demo.session(.single)
+        s?.jump(to: (s?.count ?? 1) - 1)
+        return s
+    }
+
+    @ViewBuilder
+    private func quiz(_ s: QuizSession?) -> some View {
+        if let s { QuizView(session: s) } else { Text("没有题目") }
+    }
+}
+#endif

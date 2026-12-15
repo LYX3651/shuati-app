@@ -9,136 +9,218 @@ enum ListKind {
     var mode: QuizMode { self == .wrong ? .wrong : .favorites }
 }
 
+/// 错题本 / 收藏首页：按题库分开，点进某个题库再查看和练习
 struct QuestionListScreen: View {
     let kind: ListKind
     @EnvironmentObject private var store: QuizStore
-    @State private var bankFilter: String?
-    @State private var session: QuizSession?
-    @State private var confirmClear = false
-    @State private var recite = false
 
-    private var refs: [QRef] {
-        kind == .wrong ? store.wrongRefs(bankId: bankFilter) : store.favoriteRefs(bankId: bankFilter)
-    }
+    private var groups: [BankGroup] { kind == .wrong ? store.wrongGroups : store.favoriteGroups }
 
     var body: some View {
+        let groups = self.groups
+        let total = groups.reduce(0) { $0 + $1.count }
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    headerCard
+                    summary(total: total, banks: groups.count)
                         .appearAnimation()
 
-                    if refs.isEmpty {
+                    if groups.isEmpty {
                         emptyView
                             .appearAnimation(delay: 0.1)
                     } else {
-                        ForEach(Array(refs.enumerated()), id: \.element) { i, ref in
-                            if let q = store.question(ref) {
-                                NavigationLink(value: ref) {
-                                    QuestionRow(kind: kind, ref: ref, question: q, index: i + 1)
-                                }
-                                .buttonStyle(PressableStyle())
-                                .contextMenu {
-                                    if kind == .wrong {
-                                        Button(role: .destructive) {
-                                            withAnimation(.spring) { store.removeWrong(ref) }
-                                        } label: { Label("移出错题本", systemImage: "trash") }
-                                    }
-                                    Button {
-                                        withAnimation(.spring) { _ = store.toggleFavorite(ref) }
-                                    } label: {
-                                        Label(store.isFavorite(ref) ? "取消收藏" : "收藏",
-                                              systemImage: store.isFavorite(ref) ? "star.slash" : "star")
-                                    }
-                                }
-                                .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.8).combined(with: .opacity)))
+                        ForEach(groups) { g in
+                            NavigationLink(value: BankRoute(bankId: g.bankId)) {
+                                bankCard(g)
                             }
+                            .buttonStyle(PressableStyle())
                         }
                     }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 30)
-                .animation(.spring(response: 0.45, dampingFraction: 0.8), value: refs)
+                .animation(.spring(response: 0.45, dampingFraction: 0.8), value: groups)
             }
             .scrollIndicators(.hidden)
             .background(AuroraBackground())
             .navigationTitle(kind.title)
+            .navigationDestination(for: BankRoute.self) { r in
+                BankQuestionListView(kind: kind, bankId: r.bankId)
+            }
             .navigationDestination(for: QRef.self) { ref in
                 QuestionDetailView(ref: ref, kind: kind)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("题库", selection: $bankFilter) {
-                            Text("全部题库").tag(String?.none)
-                            ForEach(store.banks) { b in
-                                Text(b.title).tag(String?.some(b.id))
-                            }
-                        }
-                        if !refs.isEmpty {
-                            Divider()
-                            Button(role: .destructive) { confirmClear = true } label: {
-                                Label("清空\(kind.title)", systemImage: "trash")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: bankFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-                }
-            }
-            .confirmationDialog("确定清空\(bankFilter == nil ? "全部" : "该题库的")\(kind.title)吗？", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("清空", role: .destructive) {
-                    withAnimation(.spring) {
-                        if kind == .wrong { store.clearWrong(bankId: bankFilter) } else { store.clearFavorites(bankId: bankFilter) }
-                    }
-                }
-            }
-            .fullScreenCover(item: $session) { s in
-                QuizView(session: s)
             }
         }
     }
 
-    private var headerCard: some View {
+    private func summary(total: Int, banks: Int) -> some View {
+        HStack(spacing: 16) {
+            ZStack {
+                Circle().fill(kind.color.gradient)
+                Image(systemName: kind.icon)
+                    .font(.title)
+                    .foregroundStyle(.white)
+                    .symbolEffect(.bounce, value: total)
+            }
+            .frame(width: 60, height: 60)
+            .shadow(color: kind.color.opacity(0.5), radius: 10, y: 4)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(total)")
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText())
+                Text(total == 0 ? (kind == .wrong ? "道错题待攻克" : "道收藏题目")
+                     : "\(kind == .wrong ? "道错题" : "道收藏")，分布在 \(banks) 个题库")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .glassCard(30, tint: kind.color.opacity(0.08))
+    }
+
+    private func bankCard(_ g: BankGroup) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "book.closed.fill")
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 46, height: 46)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(kind.color.gradient))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(g.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text("\(g.count) 道\(kind == .wrong ? "错题" : "收藏")")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .glassCard(24, interactive: true)
+    }
+
+    private var emptyView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: kind == .wrong ? "checkmark.seal.fill" : "star.square.on.square.fill")
+                .font(.system(size: 50))
+                .foregroundStyle(kind == .wrong ? Theme.correct.gradient : Theme.gold.gradient)
+            Text(kind == .wrong ? "暂无错题，继续保持！" : "还没有收藏题目")
+                .font(.headline)
+            Text(kind == .wrong ? "做错的题目会自动出现在这里" : "做题时点击右上角的星标即可收藏")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(36)
+        .frame(maxWidth: .infinity)
+        .glassCard(30)
+    }
+}
+
+struct BankRoute: Hashable {
+    let bankId: String
+}
+
+/// 某一个题库的错题 / 收藏
+struct BankQuestionListView: View {
+    let kind: ListKind
+    let bankId: String
+    @EnvironmentObject private var store: QuizStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var session: QuizSession?
+    @State private var confirmClear = false
+    @State private var recite = false
+
+    private var refs: [QRef] {
+        kind == .wrong ? store.wrongRefs(bankId: bankId) : store.favoriteRefs(bankId: bankId)
+    }
+
+    var body: some View {
+        let refs = self.refs
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                practiceCard(refs)
+                    .appearAnimation()
+
+                ForEach(Array(refs.enumerated()), id: \.element) { i, ref in
+                    if let q = store.question(ref) {
+                        NavigationLink(value: ref) {
+                            QuestionRow(kind: kind, ref: ref, question: q, index: i + 1)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .contextMenu {
+                            if kind == .wrong {
+                                Button(role: .destructive) {
+                                    withAnimation(.spring) { store.removeWrong(ref) }
+                                } label: { Label("移出错题本", systemImage: "trash") }
+                            }
+                            Button {
+                                withAnimation(.spring) { _ = store.toggleFavorite(ref) }
+                            } label: {
+                                Label(store.isFavorite(ref) ? "取消收藏" : "收藏",
+                                      systemImage: store.isFavorite(ref) ? "star.slash" : "star")
+                            }
+                        }
+                        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.8).combined(with: .opacity)))
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 30)
+            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: refs)
+        }
+        .scrollIndicators(.hidden)
+        .background(AuroraBackground())
+        .navigationTitle(store.bank(bankId)?.title ?? kind.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button(role: .destructive) { confirmClear = true } label: {
+                        Label("清空该题库的\(kind.title)", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .disabled(refs.isEmpty)
+            }
+        }
+        .confirmationDialog("确定清空该题库的\(kind.title)吗？", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("清空", role: .destructive) {
+                if kind == .wrong { store.clearWrong(bankId: bankId) } else { store.clearFavorites(bankId: bankId) }
+                dismiss()
+            }
+        }
+        .fullScreenCover(item: $session) { s in
+            QuizView(session: s)
+        }
+    }
+
+    private func practiceCard(_ refs: [QRef]) -> some View {
         VStack(spacing: 16) {
-            HStack(spacing: 16) {
-                ZStack {
-                    Circle().fill(kind.color.gradient)
-                    Image(systemName: kind.icon)
-                        .font(.title)
-                        .foregroundStyle(.white)
-                        .symbolEffect(.bounce, value: refs.count)
-                }
-                .frame(width: 64, height: 64)
-                .shadow(color: kind.color.opacity(0.5), radius: 10, y: 4)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(refs.count)")
-                        .font(.system(size: 36, weight: .heavy, design: .rounded))
-                        .contentTransition(.numericText())
-                    Text(kind == .wrong ? "道错题待攻克" : "道收藏题目")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let id = bankFilter, let b = store.bank(id) {
-                    Text(b.title)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(2)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .glassCapsule()
-                        .frame(maxWidth: 120)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(refs.count)")
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText())
+                Text(kind == .wrong ? "道错题" : "道收藏")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
 
-            HStack {
-                Toggle(isOn: $recite) {
-                    Label("背题模式", systemImage: "eye")
-                        .font(.subheadline.weight(.medium))
-                }
-                .tint(Theme.violet)
+            Toggle(isOn: $recite) {
+                Label("背题模式", systemImage: "eye")
+                    .font(.subheadline.weight(.medium))
             }
+            .tint(Theme.violet)
 
             HStack(spacing: 10) {
                 Button {
@@ -157,6 +239,7 @@ struct QuestionListScreen: View {
                 } label: {
                     Label("乱序", systemImage: "shuffle")
                         .font(.headline)
+                        .fixedSize()
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.glass)
@@ -167,30 +250,12 @@ struct QuestionListScreen: View {
         .glassCard(30, tint: kind.color.opacity(0.08))
     }
 
-    private var emptyView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: kind == .wrong ? "checkmark.seal.fill" : "star.square.on.square.fill")
-                .font(.system(size: 50))
-                .foregroundStyle(kind == .wrong ? Theme.correct.gradient : Theme.gold.gradient)
-            Text(kind == .wrong ? "暂无错题，继续保持！" : "还没有收藏题目")
-                .font(.headline)
-            Text(kind == .wrong ? "做错的题目会自动出现在这里" : "做题时点击右上角的星标即可收藏")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .padding(36)
-        .frame(maxWidth: .infinity)
-        .glassCard(30)
-    }
-
     private func startPractice(shuffle: Bool) {
         Feedback.tap()
         var list = refs
         if shuffle { list.shuffle() }
-        let title = kind == .wrong ? "错题练习" : "收藏练习"
-        list = list.filter { store.question($0) != nil }
         guard !list.isEmpty else { return }
-        session = QuizSession(store: store, title: title, mode: kind.mode, bankId: bankFilter,
+        session = QuizSession(store: store, title: kind == .wrong ? "错题练习" : "收藏练习", mode: kind.mode, bankId: bankId,
                               refs: list, startIndex: 0, recite: recite)
     }
 }
@@ -206,8 +271,8 @@ struct QuestionRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 TypeBadge(type: question.type)
-                if let b = store.bank(ref.bankId) {
-                    Text(b.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let c = question.chapter {
+                    Text(c).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if kind == .wrong, let w = store.wrongEntry(ref) {
@@ -235,8 +300,8 @@ struct QuestionRow: View {
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
             HStack {
-                Text("正确答案：\(question.answerDisplay)")
-                    .foregroundStyle(Theme.correct)
+                Text(question.type.isSubjective ? "点开查看参考答案" : "正确答案：\(question.answerDisplay)")
+                    .foregroundStyle(question.type.isSubjective ? Color.secondary : Theme.correct)
                 if kind == .wrong, let w = store.wrongEntry(ref), !w.lastSelected.isEmpty {
                     Text("上次：\(question.display(for: w.lastSelected))")
                         .foregroundStyle(Theme.wrong)
@@ -291,6 +356,10 @@ struct QuestionDetailView: View {
                         .appearAnimation()
 
                         let mine = store.wrongEntry(ref)?.lastSelected ?? store.record(ref)?.selected ?? []
+                        if q.type.isSubjective {
+                            ReferenceAnswerCard(answer: q.referenceAnswer)
+                                .appearAnimation(delay: 0.05)
+                        } else {
                         GlassEffectContainer(spacing: 12) {
                             VStack(spacing: 12) {
                                 ForEach(q.options) { opt in
@@ -305,6 +374,7 @@ struct QuestionDetailView: View {
                                      answer: q.answerDisplay,
                                      mine: mine.isEmpty ? nil : q.display(for: mine))
                             .appearAnimation(delay: 0.1)
+                        }
 
                         if let e = q.explanation, !e.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {

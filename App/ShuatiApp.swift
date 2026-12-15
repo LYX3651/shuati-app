@@ -5,9 +5,18 @@ struct ShuatiApp: App {
     @StateObject private var store = QuizStore.shared
     @StateObject private var settings = SettingsStore.shared
 
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if let name = Demo.name { DemoRoot(name: name) } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            root
                 .environmentObject(store)
                 .environmentObject(settings)
                 .onOpenURL { url in
@@ -59,13 +68,19 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: store.importNotice)
+        .alert("恢复这份备份？", isPresented: Binding(get: { store.pendingRestore != nil }, set: { _ in }), presenting: store.pendingRestore) { _ in
+            Button("恢复并替换", role: .destructive) { store.confirmRestore() }
+            Button("取消", role: .cancel) { store.cancelRestore() }
+        } message: { p in
+            Text(p.summary)
+        }
         .overlay {
             if store.isImporting {
                 ZStack {
                     Color.black.opacity(0.15).ignoresSafeArea()
                     VStack(spacing: 14) {
                         ProgressView().controlSize(.large)
-                        Text("正在导入题库…").font(.headline)
+                        Text("正在导入…").font(.headline)
                     }
                     .padding(28)
                     .glassCard(28)

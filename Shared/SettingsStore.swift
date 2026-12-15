@@ -75,7 +75,39 @@ final class SettingsStore: ObservableObject {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+    }
+
+    // MARK: - 全局备份
+
+    func backup() -> BackupSettings {
+        var keys: [String: String] = [:]
+        for e in SearchEngine.allCases { keys[e.rawValue] = Keychain.get("searchKey_" + e.rawValue) ?? "" }
+        keys[searchEngine.rawValue] = searchKey
+        return BackupSettings(soundEnabled: soundEnabled, hapticsEnabled: hapticsEnabled,
+                              autoRemoveThreshold: autoRemoveThreshold, autoNextOnCorrect: autoNextOnCorrect,
+                              animatedBackground: animatedBackground,
+                              aiBaseURL: aiBaseURL, aiModel: aiModel, aiSystemPrompt: aiSystemPrompt,
+                              aiTemperature: (aiTemperature * 100).rounded() / 100, aiKey: aiKey,
+                              webSearchEnabled: webSearchEnabled, searchEngine: searchEngine.rawValue, searchKeys: keys)
+    }
+
+    func apply(_ b: BackupSettings) {
+        if let v = b.soundEnabled { soundEnabled = v }
+        if let v = b.hapticsEnabled { hapticsEnabled = v }
+        if let v = b.autoRemoveThreshold { autoRemoveThreshold = v }
+        if let v = b.autoNextOnCorrect { autoNextOnCorrect = v }
+        if let v = b.animatedBackground { animatedBackground = v }
+        if let v = b.aiBaseURL { aiBaseURL = v }
+        if let v = b.aiModel { aiModel = v }
+        if let v = b.aiSystemPrompt { aiSystemPrompt = v }
+        if let v = b.aiTemperature { aiTemperature = v }
+        if let v = b.aiKey { aiKey = v }
+        if let v = b.webSearchEnabled { webSearchEnabled = v }
+        for e in SearchEngine.allCases {
+            if let v = b.searchKeys?[e.rawValue] { Keychain.set(v, for: "searchKey_" + e.rawValue) }
+        }
+        selectSearchEngine(b.searchEngine.flatMap { SearchEngine(rawValue: $0) } ?? searchEngine)
     }
 
     func apply(_ preset: AIPreset) {
@@ -94,6 +126,7 @@ enum Keychain {
             kSecAttrAccount as String: account
         ]
         SecItemDelete(base as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: "kc_fallback_" + account)
         guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
         var add = base
         add[kSecValueData as String] = data
@@ -102,8 +135,6 @@ enum Keychain {
         if status != errSecSuccess {
             // 钥匙串不可用时退回 UserDefaults（例如部分侧载环境）
             UserDefaults.standard.set(value, forKey: "kc_fallback_" + account)
-        } else {
-            UserDefaults.standard.removeObject(forKey: "kc_fallback_" + account)
         }
     }
 

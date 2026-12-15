@@ -132,12 +132,12 @@ fun ExamHomeScreen() {
     var count by rememberSaveable { mutableIntStateOf(16) }
     var shuffle by rememberSaveable { mutableStateOf(true) }
     var hint by remember { mutableStateOf<String?>(null) }
-    val pool = bankId?.let { QuizStore.bank(it)?.questions?.size ?: 0 } ?: QuizStore.totalQuestions
+    val pool = QuizStore.examPoolCount(bankId)
     val exams = QuizStore.exams
 
     fun start() {
         val s = ExamSession.create(ExamConfig(bankId, minutes, count, shuffle))
-        if (s == null) { hint = "没有可以抽取的题目，请先导入题库"; return }
+        if (s == null) { hint = "没有可以抽取的客观题，请先导入包含单选、多选或判断题的题库"; return }
         Feedback.tap()
         nav.push(Screen.ExamRun(s))
     }
@@ -151,7 +151,7 @@ fun ExamHomeScreen() {
     ) {
         item {
             ExamConfigCard(
-                bankId, { bankId = it; count = count.coerceAtMost(maxOf(1, it?.let { id -> QuizStore.bank(id)?.questions?.size } ?: QuizStore.totalQuestions)) },
+                bankId, { bankId = it; count = count.coerceAtMost(maxOf(1, QuizStore.examPoolCount(it))) },
                 minutes, { minutes = it; count = ExamConfig.suggestedCount(it).coerceAtMost(maxOf(pool, 1)) },
                 count, { count = it }, shuffle, { shuffle = it }, pool, ::start,
                 Modifier.appear(0)

@@ -125,7 +125,7 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TypeBadge(question.type)
                         Spacer(Modifier.weight(1f))
-                        Text("答案 ${question.answerDisplay}", color = C.Correct, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        if (!question.type.isSubjective) Text("答案 ${question.answerDisplay}", color = C.Correct, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(question.stem, fontSize = 14.sp, maxLines = 4, fontWeight = FontWeight.Medium)

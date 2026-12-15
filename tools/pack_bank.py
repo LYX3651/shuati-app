@@ -7,10 +7,11 @@ bank.json 同目录下的 images/ 文件夹会一并打包。
 """
 import json
 import os
+import re
 import sys
 import zipfile
 
-VALID_TYPES = {"single", "multiple", "judge"}
+VALID_TYPES = {"single", "multiple", "judge", "fill", "essay"}
 
 
 def validate(bank: dict) -> list[str]:
@@ -50,9 +51,15 @@ def validate(bank: dict) -> list[str]:
                     problems.append(f"{tag} 答案 {ch} 不在选项中")
             if t == "single" and len([c for c in letters if c.isalpha()]) != 1:
                 problems.append(f"{tag} 单选题答案数量不是 1: {letters}")
-        img = q.get("image")
-        if img:
-            pass  # 存在性在打包时检查
+        if t in ("fill", "essay") and q.get("options"):
+            problems.append(f"{tag} 填空题 / 简答题不应有选项")
+        if t == "fill":
+            blanks = len(re.findall(r"_{2,}", str(q.get("stem", ""))))
+            n = len(ans) if isinstance(ans, list) else 1
+            if blanks == 0:
+                problems.append(f"{tag} 填空题题干中没有 ____")
+            elif n != blanks:
+                problems.append(f"{tag} 有 {blanks} 个空，但答案有 {n} 个")
     return problems
 
 

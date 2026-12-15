@@ -8,9 +8,18 @@ struct ShuatiLiteApp: App {
     @StateObject private var store = QuizStore.shared
     @StateObject private var settings = SettingsStore.shared
 
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if let name = Demo.name { DemoRoot(name: name) } else { LiteRootView() }
+        #else
+        LiteRootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            LiteRootView()
+            root
                 .environmentObject(store)
                 .environmentObject(settings)
                 .onOpenURL { url in store.importFiles([url]) }
@@ -45,6 +54,14 @@ struct LiteRootView: View {
         .alert(item: $store.importNotice) { n in
             Alert(title: Text(n.title), message: Text(n.message), dismissButton: .default(Text("好的")))
         }
+        // iOS 14 同一视图只能挂一个 alert，恢复确认挂在背景视图上
+        .background(
+            EmptyView().alert(item: $store.pendingRestore) { p in
+                Alert(title: Text("恢复这份备份？"), message: Text(p.summary),
+                      primaryButton: .destructive(Text("恢复并替换")) { store.confirmRestore(p) },
+                      secondaryButton: .cancel(Text("取消")) { store.cancelRestore(p) })
+            }
+        )
     }
 }
 
@@ -162,7 +179,7 @@ struct LiteBankView: View {
                             LiteStat(value: "\(s.wrongBook)", label: "错题")
                         }
                         .padding(.vertical, 6)
-                        Toggle("背题模式（直接显示答案）", isOn: $recite)
+                        Toggle("背题模式（点开才显示答案）", isOn: $recite)
                     }
 
                     Section(header: Text("练习模式")) {

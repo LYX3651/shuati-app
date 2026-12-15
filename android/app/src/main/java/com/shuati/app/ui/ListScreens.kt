@@ -31,7 +31,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.HighlightOff
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -40,8 +41,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -72,45 +71,92 @@ import com.shuati.app.data.QuizMode
 import com.shuati.app.data.QuizSession
 import com.shuati.app.data.QuizStore
 
-@OptIn(ExperimentalFoundationApi::class)
+/** 错题本 / 收藏首页：按题库分开，点进某个题库再查看和练习 */
 @Composable
 fun QuestionListScreen(wrong: Boolean) {
     val nav = LocalNav.current
     val color = if (wrong) C.Wrong else C.Gold
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val groups = if (wrong) QuizStore.wrongGroups else QuizStore.favoriteGroups
+    val total = groups.sumOf { it.count }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(if (wrong) "错题本" else "收藏")
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(Modifier.appear(0).fillMaxWidth().glass(30.dp, color.copy(alpha = 0.07f)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(60.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+                        Icon(if (wrong) Icons.Rounded.HighlightOff else Icons.Rounded.Star, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("$total", fontSize = 34.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            if (total == 0) (if (wrong) "道错题待攻克" else "道收藏题目")
+                            else (if (wrong) "道错题" else "道收藏") + "，分布在 ${groups.size} 个题库",
+                            fontSize = 13.sp, color = dim
+                        )
+                    }
+                }
+            }
+            if (groups.isEmpty()) {
+                item {
+                    Column(Modifier.appear(1).fillMaxWidth().glass(30.dp).padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(if (wrong) Icons.Rounded.CheckCircle else Icons.Rounded.StarBorder, null, tint = if (wrong) C.Correct else C.Gold, modifier = Modifier.size(52.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(if (wrong) "暂无错题，继续保持！" else "还没有收藏题目", fontWeight = FontWeight.Bold)
+                        Text(if (wrong) "做错的题目会自动出现在这里" else "做题时点击右上角的星标即可收藏", fontSize = 13.sp, color = dim)
+                    }
+                }
+            }
+            itemsIndexed(groups, key = { _, g -> g.bankId }) { i, g ->
+                Row(
+                    Modifier.animateItem().appear(i + 1).fillMaxWidth()
+                        .bounceClick { Feedback.tap(); nav.push(Screen.BankList(g.bankId, wrong)) }
+                        .glass(24.dp).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MenuBook, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(g.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("${g.count} 道" + if (wrong) "错题" else "收藏", fontSize = 13.sp, color = dim)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = dim)
+                }
+            }
+        }
+    }
+}
+
+/** 某一个题库的错题 / 收藏 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BankQuestionListScreen(bankId: String, wrong: Boolean) {
+    val nav = LocalNav.current
+    val color = if (wrong) C.Wrong else C.Gold
     val title = if (wrong) "错题本" else "收藏"
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var recite by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var actionFor by remember { mutableStateOf<QRef?>(null) }
-    val refs = if (wrong) QuizStore.wrongRefs(filter) else QuizStore.favoriteRefs(filter)
+    val refs = if (wrong) QuizStore.wrongRefs(bankId) else QuizStore.favoriteRefs(bankId)
 
     fun start(shuffle: Boolean) {
         if (refs.isEmpty()) return
         Feedback.tap()
         val list = if (shuffle) refs.shuffled() else refs
-        val s = QuizSession(if (wrong) "错题练习" else "收藏练习", if (wrong) QuizMode.Wrong else QuizMode.Favorites, filter, list, 0, recite)
+        val s = QuizSession(if (wrong) "错题练习" else "收藏练习", if (wrong) QuizMode.Wrong else QuizMode.Favorites, bankId, list, 0, recite)
         nav.push(Screen.Quiz(s))
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(title) {
-            Box {
-                CircleGlassButton(Icons.Rounded.FilterList, tint = if (filter != null) color else null) { menu = true }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("全部题库", fontWeight = if (filter == null) FontWeight.Bold else FontWeight.Normal) }, onClick = { filter = null; menu = false })
-                    QuizStore.banks.forEach { b ->
-                        DropdownMenuItem(text = { Text(b.title, fontWeight = if (filter == b.id) FontWeight.Bold else FontWeight.Normal) }, onClick = { filter = b.id; menu = false })
-                    }
-                    if (refs.isNotEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("清空$title", color = C.Wrong) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null, tint = C.Wrong) },
-                            onClick = { menu = false; confirmClear = true }
-                        )
-                    }
-                }
-            }
+        ScreenHeader(QuizStore.bank(bankId)?.title ?: title, back = true) {
+            if (refs.isNotEmpty()) CircleGlassButton(Icons.Rounded.DeleteSweep, tint = C.Wrong) { confirmClear = true }
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -126,12 +172,6 @@ fun QuestionListScreen(wrong: Boolean) {
                         Column(Modifier.weight(1f)) {
                             Text("${refs.size}", fontSize = 34.sp, fontWeight = FontWeight.Black)
                             Text(if (wrong) "道错题待攻克" else "道收藏题目", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        }
-                        filter?.let { id ->
-                            Text(
-                                QuizStore.bank(id)?.title ?: "", fontSize = 12.sp, maxLines = 2, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.width(110.dp).glass(14.dp).padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -171,7 +211,7 @@ fun QuestionListScreen(wrong: Boolean) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TypeBadge(q.type)
                         Spacer(Modifier.width(8.dp))
-                        Text(QuizStore.bank(ref.bankId)?.title ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(q.chapter ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1, modifier = Modifier.weight(1f))
                         if (wrong) {
                             QuizStore.wrongEntry(ref)?.let { w ->
                                 Icon(Icons.Rounded.Cancel, null, tint = C.Wrong, modifier = Modifier.size(14.dp))
@@ -190,7 +230,10 @@ fun QuestionListScreen(wrong: Boolean) {
                     Text(q.stem, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("正确答案：${q.answerDisplay}", fontSize = 12.sp, color = C.Correct, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (q.type.isSubjective) "点开查看参考答案" else "正确答案：${q.answerDisplay}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (q.type.isSubjective) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else C.Correct
+                        )
                         val last = QuizStore.wrongEntry(ref)?.lastSelected
                         if (wrong && !last.isNullOrEmpty()) {
                             Spacer(Modifier.width(10.dp))
@@ -220,11 +263,11 @@ fun QuestionListScreen(wrong: Boolean) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("确定清空${if (filter == null) "全部" else "该题库的"}$title？") },
+            title = { Text("确定清空该题库的$title？") },
             text = { Text("此操作不可撤销") },
             confirmButton = {
                 TextButton({
-                    if (wrong) QuizStore.clearWrong(filter) else QuizStore.clearFavorites(filter)
+                    if (wrong) QuizStore.clearWrong(bankId) else QuizStore.clearFavorites(bankId)
                     confirmClear = false
                 }) { Text("清空", color = C.Wrong) }
             },
@@ -277,7 +320,8 @@ fun DetailScreen(ref: QRef, wrong: Boolean) {
                 }
                 OptionRow(o, st, q.type == QuestionType.judge) {}
             }
-            ResultBanner(if (mine.isEmpty()) null else q.isCorrect(mine), q.answerDisplay, if (mine.isEmpty()) null else q.display(mine))
+            if (q.type.isSubjective) ReferenceAnswerCard(q.referenceAnswer)
+            else ResultBanner(if (mine.isEmpty()) null else q.isCorrect(mine), q.answerDisplay, if (mine.isEmpty()) null else q.display(mine))
             q.explanation?.takeIf { it.isNotBlank() }?.let { e ->
                 Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

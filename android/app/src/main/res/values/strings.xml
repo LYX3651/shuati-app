@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">刷题</string>
+    <string name="widget_today_name">今日刷题</string>
+    <string name="widget_today_desc">今天做了多少题、正确率、连续天数和近 7 天趋势</string>
+    <string name="widget_banks_name">题库进度</string>
+    <string name="widget_banks_desc">每个题库的完成进度，最近学习的排在前面</string>
 </resources>

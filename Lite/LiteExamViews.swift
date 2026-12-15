@@ -23,13 +23,13 @@ struct LiteExamHomeView: View {
     @State private var hint: LiteHint?
 
     private var poolCount: Int {
-        bankId.isEmpty ? store.totalQuestions : (store.bank(bankId)?.questions.count ?? 0)
+        store.examPoolCount(bankId: bankId.isEmpty ? nil : bankId)
     }
 
     var body: some View {
         NavigationView {
             List {
-                Section(header: Text("模拟考试"), footer: Text("按知识点分层随机抽题、打乱选项、限时作答；交卷后分析薄弱知识点。题库共 \(poolCount) 题。")) {
+                Section(header: Text("模拟考试"), footer: Text("按知识点分层随机抽题、打乱选项、限时作答；交卷后分析薄弱知识点。填空题、简答题不参与考试，可抽 \(poolCount) 题。")) {
                     Picker("题库", selection: $bankId) {
                         Text("全部题库").tag("")
                         ForEach(store.banks) { b in Text(b.title).tag(b.id) }

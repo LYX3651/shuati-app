@@ -149,7 +149,7 @@ fun BankScreen(bankId: String) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("背题模式", fontWeight = FontWeight.SemiBold)
-                    Text("直接显示答案与解析，适合快速记忆", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    Text("先看题目，点「查看答案」再显示答案和解析", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }
                 Switch(recite, { recite = it; Feedback.select() }, colors = SwitchDefaults.colors(checkedTrackColor = C.Violet))
             }
@@ -178,18 +178,19 @@ fun BankScreen(bankId: String) {
             }
 
             // 题型分布
-            Row(Modifier.appear(6), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuestionType.values().forEach { t ->
+            val types = QuestionType.values().map { t -> t to bank.questions.count { it.type == t } }.filter { it.second > 0 }
+            types.chunked(3).forEach { row -> Row(Modifier.appear(6), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (t, n) ->
                     Column(
                         Modifier.weight(1f).glass(20.dp).padding(vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         TypeBadge(t)
                         Spacer(Modifier.height(6.dp))
-                        Text("${bank.questions.count { it.type == t }} 题", fontWeight = FontWeight.SemiBold)
+                        Text("$n 题", fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
+            } }
         }
     }
 

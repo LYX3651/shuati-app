@@ -83,7 +83,7 @@ enum BankParser {
 
         let id = string(d, ["id", "qid", "no", "number", "序号"]) ?? "q\(index + 1)"
         var options = parseOptions(d["options"] ?? d["choices"] ?? d["选项"])
-        let rawAnswer = d["answer"] ?? d["answers"] ?? d["correct"] ?? d["答案"]
+        let rawAnswer = d["answer"] ?? d["answers"] ?? d["correct"] ?? d["答案"] ?? d["参考答案"]
         let typeString = string(d, ["type", "kind", "题型"])?.lowercased() ?? ""
 
         var type: QuestionType
@@ -93,10 +93,16 @@ enum BankParser {
             type = .judge
         } else if ["single", "单选", "radio"].contains(where: { typeString.contains($0) }) {
             type = .single
+        } else if ["fill", "blank", "填空", "completion"].contains(where: { typeString.contains($0) }) {
+            type = .fill
+        } else if ["essay", "short", "简答", "问答", "论述", "名词解释", "主观", "计算", "案例", "subjective"].contains(where: { typeString.contains($0) }) {
+            type = .essay
         } else {
             // 推断题型
             let letters = answerLetters(rawAnswer)
-            if options.isEmpty || isJudgeOptions(options) || isBool(rawAnswer) {
+            if options.isEmpty && !isBool(rawAnswer) && !isJudgeWord(rawAnswer) {
+                type = stem.contains("__") ? .fill : .essay
+            } else if options.isEmpty || isJudgeOptions(options) || isBool(rawAnswer) {
                 type = .judge
             } else if letters.count > 1 {
                 type = .multiple
@@ -111,6 +117,9 @@ enum BankParser {
                 options = [QOption(key: "A", text: "正确"), QOption(key: "B", text: "错误")]
             }
             answer = [judgeAnswer(rawAnswer, options: options)]
+        } else if type.isSubjective {
+            options = []
+            answer = textAnswers(rawAnswer)
         } else {
             answer = answerLetters(rawAnswer)
             let keys = Set(options.map { $0.key })
@@ -123,10 +132,29 @@ enum BankParser {
                         type: type,
                         stem: stem.trimmingCharacters(in: .whitespacesAndNewlines),
                         options: options,
-                        answer: answer.sorted(),
+                        answer: type.isSubjective ? answer : answer.sorted(),
                         explanation: string(d, ["explanation", "analysis", "explain", "解析", "答案解析"]),
                         chapter: string(d, ["chapter", "section", "category", "章节", "分类"]),
                         image: string(d, ["image", "img", "picture", "图片"]))
+    }
+
+    /// 填空 / 简答的文字答案：字符串为一条，数组按空的顺序保留
+    static func textAnswers(_ raw: Any?) -> [String] {
+        let items: [Any]
+        if let arr = raw as? [Any] { items = arr } else if let r = raw { items = [r] } else { return [] }
+        return items.compactMap { item -> String? in
+            if item is NSNull { return nil }
+            let t = "\(item)".trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : t
+        }
+    }
+
+    /// 没有选项时，判断答案是否像判断题（对 / 错 / A / B …）
+    static func isJudgeWord(_ raw: Any?) -> Bool {
+        guard let r = raw else { return false }
+        let s = "\(r)".trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["正确", "对", "√", "✓", "是", "true", "t", "yes", "y", "right",
+                "错误", "错", "×", "✗", "否", "false", "f", "no", "n", "wrong", "x", "a", "b"].contains(s)
     }
 
     static func parseOptions(_ raw: Any?) -> [QOption] {

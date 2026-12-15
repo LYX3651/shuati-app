@@ -73,6 +73,7 @@ sealed class Screen(val key: String) {
     data object Tabs : Screen("tabs")
     data class Bank(val id: String) : Screen("bank/$id")
     class Quiz(val session: QuizSession) : Screen("quiz/${System.nanoTime()}")
+    data class BankList(val id: String, val wrong: Boolean) : Screen("list/$wrong/$id")
     data class Detail(val ref: QRef, val wrong: Boolean) : Screen("detail/${ref.key}")
     class Ai(val question: Question?, val ref: QRef?, val answer: List<String>?, val examId: String? = null) : Screen("ai/${System.nanoTime()}")
     class ExamRun(val session: ExamSession) : Screen("exam/${System.nanoTime()}")
@@ -102,6 +103,11 @@ class Navigator {
         }
     }
 
+    fun popToRoot() {
+        forward = false
+        while (stack.size > 1) stack.removeAt(stack.size - 1)
+    }
+
     fun replaceTop(s: Screen) {
         forward = true
         stack[stack.size - 1] = s
@@ -116,6 +122,8 @@ val LocalNav = staticCompositionLocalOf<Navigator> { error("no navigator") }
 fun AppRoot() {
     val nav = remember { Navigator() }
     val holder = rememberSaveableStateHolder()
+    val restored = QuizStore.restoreCount
+    LaunchedEffect(restored) { if (restored > 0) nav.popToRoot() }
     CompositionLocalProvider(LocalNav provides nav) {
         Box(Modifier.fillMaxSize()) {
             AuroraBackground()
@@ -145,6 +153,7 @@ fun AppRoot() {
                         Screen.Tabs -> TabsScreen(nav)
                         is Screen.Bank -> BankScreen(screen.id)
                         is Screen.Quiz -> QuizScreen(screen.session)
+                        is Screen.BankList -> BankQuestionListScreen(screen.id, screen.wrong)
                         is Screen.Detail -> DetailScreen(screen.ref, screen.wrong)
                         is Screen.Ai -> AiScreen(screen.question, screen.ref, screen.answer, screen.examId)
                         is Screen.ExamRun -> ExamRunScreen(screen.session)
@@ -156,6 +165,7 @@ fun AppRoot() {
                 }
             }
             ImportOverlay()
+            RestoreDialog()
         }
     }
 }
@@ -245,6 +255,27 @@ private fun TabItem(label: String, icon: ImageVector, color: Color, selected: Bo
 }
 
 @Composable
+private fun RestoreDialog() {
+    val p = QuizStore.pendingRestore ?: return
+    val m = p.content.manifest
+    val time = remember(p) { java.text.SimpleDateFormat("yyyy年M月d日 HH:mm", java.util.Locale.CHINA).format(m.createdAt) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        title = { Text("恢复这份备份？") },
+        text = {
+            Text(
+                "来自${m.platformTitle} ${m.appVersion}，备份于 $time。\n" +
+                    "包含 ${m.bankCount} 个题库（${m.questionCount} 题）、${p.content.user.records.size} 条做题记录、" +
+                    "${p.content.user.wrong.size} 道错题、${m.examCount} 次考试，以及全部设置和 API Key。\n\n" +
+                    "恢复后，本机现有的题库、记录和设置会被全部替换，无法撤销。"
+            )
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ QuizStore.confirmRestore() }) { Text("恢复并替换", color = C.Wrong) } },
+        dismissButton = { androidx.compose.material3.TextButton({ QuizStore.cancelRestore() }) { Text("取消") } }
+    )
+}
+
+@Composable
 private fun ImportOverlay() {
     val notice = QuizStore.importNotice
     val last = remember { androidx.compose.runtime.mutableStateOf(notice) }
@@ -283,7 +314,7 @@ private fun ImportOverlay() {
             Column(Modifier.glass(28.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = C.Accent)
                 Spacer(Modifier.height(12.dp))
-                Text("正在导入题库…", fontWeight = FontWeight.SemiBold)
+                Text("请稍候…", fontWeight = FontWeight.SemiBold)
             }
         }
     }

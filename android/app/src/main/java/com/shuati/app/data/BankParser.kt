@@ -60,13 +60,17 @@ object BankParser {
         val stem = str(d, "stem", "question", "title", "content", "题干", "题目") ?: return null
         val id = str(d, "id", "qid", "no", "number", "序号") ?: "q${index + 1}"
         var options = parseOptions(d.opt("options") ?: d.opt("choices") ?: d.opt("选项"))
-        val rawAnswer = d.opt("answer") ?: d.opt("answers") ?: d.opt("correct") ?: d.opt("答案")
+        val rawAnswer = d.opt("answer") ?: d.opt("answers") ?: d.opt("correct") ?: d.opt("答案") ?: d.opt("参考答案")
         val typeStr = (str(d, "type", "kind", "题型") ?: "").lowercase()
 
         var type = when {
             listOf("multiple", "multi", "多选", "checkbox").any { typeStr.contains(it) } -> QuestionType.multiple
             listOf("judge", "判断", "truefalse", "true_false", "tf", "bool").any { typeStr.contains(it) } -> QuestionType.judge
             listOf("single", "单选", "radio").any { typeStr.contains(it) } -> QuestionType.single
+            listOf("fill", "blank", "填空", "completion").any { typeStr.contains(it) } -> QuestionType.fill
+            listOf("essay", "short", "简答", "问答", "论述", "名词解释", "主观", "计算", "案例", "subjective").any { typeStr.contains(it) } -> QuestionType.essay
+            options.isEmpty() && rawAnswer !is Boolean && !isJudgeWord(rawAnswer) ->
+                if (stem.contains("__")) QuestionType.fill else QuestionType.essay
             options.isEmpty() || isJudgeOptions(options) || rawAnswer is Boolean -> QuestionType.judge
             answerLetters(rawAnswer).size > 1 -> QuestionType.multiple
             else -> QuestionType.single
@@ -78,6 +82,9 @@ object BankParser {
                 options = listOf(QOption("A", "正确"), QOption("B", "错误"))
             }
             answer = listOf(judgeAnswer(rawAnswer, options))
+        } else if (type.isSubjective) {
+            options = emptyList()
+            answer = textAnswers(rawAnswer)
         } else {
             val keys = options.map { it.key }.toSet()
             answer = answerLetters(rawAnswer).filter { it in keys }
@@ -90,12 +97,28 @@ object BankParser {
             type = type,
             stem = stem.trim(),
             options = options,
-            answer = answer.sorted(),
+            answer = if (type.isSubjective) answer else answer.sorted(),
             explanation = str(d, "explanation", "analysis", "explain", "解析", "答案解析"),
             chapter = str(d, "chapter", "section", "category", "章节", "分类"),
             image = str(d, "image", "img", "picture", "图片")
         )
     }
+
+    /** 填空 / 简答的文字答案：字符串为一条，数组按空的顺序保留 */
+    private fun textAnswers(raw: Any?): List<String> {
+        val items = when (raw) {
+            null -> emptyList()
+            is JSONArray -> (0 until raw.length()).map { raw.opt(it) }
+            else -> listOf(raw)
+        }
+        return items.filter { it != null && it != JSONObject.NULL }.map { it.toString().trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** 没有选项时，判断答案是否像判断题（对 / 错 / A / B …） */
+    private fun isJudgeWord(raw: Any?): Boolean = raw != null && raw.toString().trim().lowercase() in setOf(
+        "正确", "对", "√", "✓", "是", "true", "t", "yes", "y", "right",
+        "错误", "错", "×", "✗", "否", "false", "f", "no", "n", "wrong", "x", "a", "b"
+    )
 
     private fun parseOptions(raw: Any?): List<QOption> {
         val out = mutableListOf<QOption>()

@@ -16,7 +16,7 @@ struct LiteQuizView: View {
                     .padding(.horizontal)
                     .padding(.top, 4)
                 ScrollView {
-                    LiteQuestionContent(session: session, onTap: tap, onSubmit: submit, onAI: { showAI = true })
+                    LiteQuestionContent(session: session, onTap: tap, onSubmit: submit, onRate: rate, onAI: { showAI = true })
                         .padding()
                 }
                 bottomBar
@@ -112,6 +112,10 @@ struct LiteQuizView: View {
         if let r = session.submitPending() { react(r) }
     }
 
+    private func rate(_ mastered: Bool) {
+        if let r = session.selfRate(mastered) { react(r) }
+    }
+
     private func react(_ correct: Bool) {
         if correct {
             Feedback.correct()
@@ -154,12 +158,14 @@ struct LiteQuestionContent: View {
     @EnvironmentObject private var store: QuizStore
     let onTap: (String) -> Void
     let onSubmit: () -> Void
+    let onRate: (Bool) -> Void
     let onAI: () -> Void
 
     var body: some View {
         let q = session.current
         let ref = session.currentRef
         let reveal = session.revealCurrent
+        let reciting = session.currentReciting
 
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -192,7 +198,23 @@ struct LiteQuestionContent: View {
                 }
             }
 
-            if q.type == .multiple && !reveal {
+            if reciting && !reveal {
+                Button(action: {
+                    Feedback.tap()
+                    session.reveal()
+                }) {
+                    HStack {
+                        Image(systemName: "eye")
+                        Text("查看答案").bold()
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.accent))
+                }
+            }
+
+            if q.type == .multiple && !reveal && !reciting {
                 Button(action: onSubmit) {
                     Text("提交答案")
                         .bold()
@@ -207,13 +229,21 @@ struct LiteQuestionContent: View {
             if reveal {
                 VStack(alignment: .leading, spacing: 8) {
                     if let r = session.currentResult {
-                        Text(r ? "✅ 回答正确" : "❌ 回答错误，已加入错题本")
+                        Text(q.type.isSubjective ? (r ? "✅ 已标记为掌握" : "📌 没掌握，已加入错题本")
+                                                 : (r ? "✅ 回答正确" : "❌ 回答错误，已加入错题本"))
                             .font(.headline)
                             .foregroundColor(r ? LiteColor.correct : LiteColor.wrong)
                     }
-                    Text("正确答案：\(q.answerDisplay)")
-                        .foregroundColor(LiteColor.correct)
-                    if session.currentResult == false {
+                    if q.type.isSubjective {
+                        Text("参考答案").font(.subheadline).bold()
+                        Text(q.referenceAnswer)
+                            .foregroundColor(LiteColor.correct)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("正确答案：\(q.answerDisplay)")
+                            .foregroundColor(LiteColor.correct)
+                    }
+                    if session.currentResult == false && !q.type.isSubjective {
                         Text("你的答案：\(q.display(for: session.currentUserAnswer))")
                             .foregroundColor(LiteColor.wrong)
                     }
@@ -227,6 +257,13 @@ struct LiteQuestionContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
 
+                if q.type.isSubjective && session.currentResult == nil {
+                    HStack(spacing: 12) {
+                        rateButton("没掌握", LiteColor.wrong) { onRate(false) }
+                        rateButton("掌握了", LiteColor.correct) { onRate(true) }
+                    }
+                }
+
                 Button(action: onAI) {
                     HStack {
                         Image(systemName: "sparkles")
@@ -239,6 +276,17 @@ struct LiteQuestionContent: View {
                 }
             }
         }
+    }
+}
+
+private func rateButton(_ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Text(title)
+            .bold()
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(RoundedRectangle(cornerRadius: 12).fill(color))
     }
 }
 
