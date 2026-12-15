@@ -1,0 +1,48 @@
+import XCTest
+
+/// 按用户的真实操作恢复备份：设置 → 从备份恢复 → 系统文件选择器 → 确认
+final class RestoreTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    func testStandard() { restore("com.shuati.app") }
+    func testLite() { restore("com.shuati.lite") }
+
+    private func restore(_ id: String) {
+        let app = XCUIApplication(bundleIdentifier: id)
+        app.launch()
+        app.buttons["设置"].firstMatch.tap()
+        let entry = app.buttons["从备份恢复"].firstMatch
+        for _ in 0..<12 where !(entry.exists && entry.isHittable) { app.swipeUp() }
+        shot(app, "\(id)-1-settings")
+        entry.tap()
+
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '刷题备份' OR identifier CONTAINS '刷题备份'")).firstMatch
+        if !file.waitForExistence(timeout: 8) {
+            for name in ["Browse", "浏览", "On My iPhone", "我的 iPhone"] {
+                let b = app.descendants(matching: .any)[name].firstMatch
+                if !file.exists, b.waitForExistence(timeout: 2), b.isHittable { b.tap() }
+            }
+        }
+        shot(app, "\(id)-2-picker")
+        guard file.waitForExistence(timeout: 8) else { print(app.debugDescription); return XCTFail("文件选择器里找不到备份") }
+        file.tap()
+        for name in ["Open", "打开"] {
+            let b = app.buttons[name].firstMatch
+            if b.waitForExistence(timeout: 2), b.isHittable { b.tap(); break }
+        }
+        let confirm = app.buttons["恢复并替换"].firstMatch
+        let ok = confirm.waitForExistence(timeout: 10)
+        shot(app, "\(id)-3-confirm")
+        guard ok else { print(app.debugDescription); return XCTFail("没有出现恢复确认") }
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["恢复完成"].waitForExistence(timeout: 10), "没有提示恢复完成")
+        shot(app, "\(id)-4-done")
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+}

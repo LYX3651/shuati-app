@@ -56,6 +56,7 @@ jobs:
           xcrun simctl list devices available | grep iPhone
           UDID=$(xcrun simctl list devices available | grep -E "iPhone (16e|17e|17|16) \(" | head -1 | grep -oE "[0-9A-F-]{36}")
           [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           P=build/Build/Products/Debug-iphonesimulator
           IN=$(find in -name backup-android.zip | head -1)
@@ -78,6 +79,24 @@ jobs:
               xcrun simctl io "$UDID" screenshot shots/$NAME-$S.png
             done
           done
+      - name: Restore through the real file picker
+        run: |
+          # 把 Lite 版导出的备份放进「我的 iPhone」，再像用户一样点按恢复
+          xcrun simctl launch "$UDID" com.apple.DocumentsApp; sleep 8; xcrun simctl terminate "$UDID" com.apple.DocumentsApp || true
+          ROOT="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"
+          for d in "$ROOT"/*; do
+            if plutil -p "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null | grep -q "group.com.apple.FileProvider.LocalStorage"; then
+              mkdir -p "$d/File Provider Storage"; cp shots/backup-ShuatiLite.zip "$d/File Provider Storage/刷题备份-20261215-0502.zip"; ls "$d/File Provider Storage"
+            fi
+          done
+          set +e
+          xcodebuild test -project Shuati.xcodeproj -scheme Shuati -destination "id=$UDID" -derivedDataPath build \
+            -resultBundlePath ui.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" > build-uitest.log 2>&1
+          RC=$?
+          grep -E "Test Case|error:" build-uitest.log | head -40
+          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui || true
+          exit $RC
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
