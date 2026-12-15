@@ -49,16 +49,15 @@ extension QuizStore {
         }
     }
 
-    /// iOS 14 的 alert(item:) 会先把 pendingRestore 置空再执行按钮回调，所以由调用方传入备份
-    func cancelRestore(_ target: PendingRestore? = nil) {
-        guard let p = target ?? pendingRestore else { return }
+    func cancelRestore() {
+        guard let p = pendingRestore else { return }
         pendingRestore = nil
         try? FileManager.default.removeItem(at: p.tempDir)
     }
 
     /// 用备份替换本机全部数据与设置
-    func confirmRestore(_ target: PendingRestore? = nil) {
-        guard let p = target ?? pendingRestore else { return }
+    func confirmRestore() {
+        guard let p = pendingRestore else { return }
         pendingRestore = nil
         let banksURL = self.banksURL
         setImporting(true)

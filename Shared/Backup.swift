@@ -168,9 +168,8 @@ enum BackupCodec {
     static func read(from root: URL) throws -> BackupContent {
         let dec = makeDecoder()
         func load<T: Decodable>(_ type: T.Type, _ name: String, _ label: String) throws -> T {
-            guard let data = try? Data(contentsOf: root.appendingPathComponent(name)),
-                  let v = try? dec.decode(type, from: data) else { throw BackupError.damaged(label) }
-            return v
+            guard let data = try? Data(contentsOf: root.appendingPathComponent(name)) else { throw BackupError.damaged("缺少\(label)") }
+            do { return try dec.decode(type, from: data) } catch { throw BackupError.damaged(label + reason(error)) }
         }
         guard let data = try? Data(contentsOf: root.appendingPathComponent("backup.json")),
               let manifest = try? dec.decode(BackupManifest.self, from: data),
@@ -194,7 +193,8 @@ enum BackupCodec {
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("banks"), includingPropertiesForKeys: nil)) ?? []
         for dir in dirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent("bank.json")) else { continue }
-            guard let bank = try? dec.decode(QuestionBank.self, from: data) else { throw BackupError.damaged("题库 \(dir.lastPathComponent)") }
+            let bank: QuestionBank
+            do { bank = try dec.decode(QuestionBank.self, from: data) } catch { throw BackupError.damaged("题库 \(dir.lastPathComponent)" + reason(error)) }
             // id 会用作文件夹名，必须是单层的安全名称
             guard !bank.id.isEmpty, bank.id != ".", bank.id != "..", !bank.id.contains("/"), !seen.contains(bank.id) else {
                 throw BackupError.damaged("题库 \(bank.title)")
@@ -204,6 +204,18 @@ enum BackupCodec {
         }
         guard banks.count == manifest.bankCount else { throw BackupError.damaged("题库数量不符") }
         return BackupContent(manifest: manifest, settings: settings, user: user, exams: exams, banks: banks)
+    }
+
+    /// 解析出错的字段位置，便于定位问题
+    private static func reason(_ error: Error) -> String {
+        guard let e = error as? DecodingError else { return "" }
+        let path: [CodingKey]
+        switch e {
+        case .typeMismatch(_, let c), .valueNotFound(_, let c), .dataCorrupted(let c): path = c.codingPath
+        case .keyNotFound(let k, let c): path = c.codingPath + [k]
+        @unknown default: path = []
+        }
+        return path.isEmpty ? "" : "：" + path.map { $0.stringValue }.joined(separator: ".")
     }
 
     // MARK: 安装题库

@@ -59,7 +59,7 @@ struct RootView: View {
                     .onTapGesture { store.importNotice = nil }
                     .onAppear {
                         let id = notice.id
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + (notice.success ? 3.5 : 10)) {
                             if store.importNotice?.id == id { store.importNotice = nil }
                         }
                     }
@@ -68,12 +68,17 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.75), value: store.importNotice)
-        .alert("恢复这份备份？", isPresented: Binding(get: { store.pendingRestore != nil }, set: { _ in }), presenting: store.pendingRestore) { _ in
-            Button("恢复并替换", role: .destructive) { store.confirmRestore() }
-            Button("取消", role: .cancel) { store.cancelRestore() }
-        } message: { p in
-            Text(p.summary)
+        // 不用系统弹窗：文件选择器还在收起时弹出的 alert 会被系统丢弃，导致选了备份没有反应
+        .overlay {
+            if let p = store.pendingRestore {
+                ZStack {
+                    Color.black.opacity(0.3).ignoresSafeArea()
+                    RestoreCard(summary: p.summary)
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: store.pendingRestore?.id)
         .overlay {
             if store.isImporting {
                 ZStack {
@@ -88,5 +93,37 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
+    }
+}
+
+/// 恢复备份前的确认
+private struct RestoreCard: View {
+    let summary: String
+    @EnvironmentObject private var store: QuizStore
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("恢复这份备份？").font(.title3.weight(.bold))
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 10) {
+                Button { store.confirmRestore() } label: {
+                    Text("恢复并替换").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.wrong)
+                Button { store.cancelRestore() } label: {
+                    Text("取消").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.glass)
+            }
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.regularMaterial))
+        .frame(maxWidth: 420)
+        .padding(.horizontal, 24)
     }
 }

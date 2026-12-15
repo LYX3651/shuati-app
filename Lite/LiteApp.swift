@@ -54,14 +54,44 @@ struct LiteRootView: View {
         .alert(item: $store.importNotice) { n in
             Alert(title: Text(n.title), message: Text(n.message), dismissButton: .default(Text("好的")))
         }
-        // iOS 14 同一视图只能挂一个 alert，恢复确认挂在背景视图上
-        .background(
-            EmptyView().alert(item: $store.pendingRestore) { p in
-                Alert(title: Text("恢复这份备份？"), message: Text(p.summary),
-                      primaryButton: .destructive(Text("恢复并替换")) { store.confirmRestore(p) },
-                      secondaryButton: .cancel(Text("取消")) { store.cancelRestore(p) })
+        // 不用系统弹窗：文件选择器还在收起时弹出的 alert 会被系统丢弃，导致选了备份没有反应
+        .overlay(LiteRestoreCard())
+    }
+}
+
+/// 恢复备份前的确认
+struct LiteRestoreCard: View {
+    @EnvironmentObject private var store: QuizStore
+
+    var body: some View {
+        ZStack {
+            if let p = store.pendingRestore {
+                Color.black.opacity(0.4).edgesIgnoringSafeArea(.all)
+                VStack(spacing: 14) {
+                    Text("恢复这份备份？").font(.headline)
+                    Text(p.summary)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(action: { store.confirmRestore() }) {
+                        Text("恢复并替换")
+                            .bold()
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.wrong))
+                    }
+                    Button(action: { store.cancelRestore() }) {
+                        Text("取消").frame(maxWidth: .infinity).padding(8)
+                    }
+                }
+                .padding(20)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Color(UIColor.systemBackground)))
+                .frame(maxWidth: 420)
+                .padding(24)
             }
-        )
+        }
     }
 }
 
