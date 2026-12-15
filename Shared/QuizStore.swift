@@ -545,8 +545,8 @@ final class QuizStore: ObservableObject {
                 } catch {
                     errors.append("\(url.lastPathComponent)：\(error.localizedDescription)")
                 }
-                // 清理系统放入 Inbox 的副本
-                if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+                // 清理系统复制进来的副本（Inbox 或 <Bundle ID>-Inbox）
+                if url.path.contains("Inbox/") { try? FileManager.default.removeItem(at: url) }
             }
             DispatchQueue.main.async {
                 self.isImporting = false

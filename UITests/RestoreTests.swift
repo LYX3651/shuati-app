@@ -6,12 +6,14 @@ final class RestoreTests: XCTestCase {
 
     func testStandard() { restore("com.shuati.app") }
     func testLite() { restore("com.shuati.lite") }
+    /// 从「导入题库」多选入口选备份：需要点「打开」
+    func testStandardMultiple() { restore("com.shuati.app", button: "导入题库（.zip / .json）") }
 
-    private func restore(_ id: String) {
+    private func restore(_ id: String, button: String = "从备份恢复") {
         let app = XCUIApplication(bundleIdentifier: id)
         app.launch()
         app.buttons["设置"].firstMatch.tap()
-        let entry = app.buttons["从备份恢复"].firstMatch
+        let entry = app.buttons[button].firstMatch
         for _ in 0..<12 where !(entry.exists && entry.isHittable) { app.swipeUp() }
         shot(app, "\(id)-1-settings")
         entry.tap()

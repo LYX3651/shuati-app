@@ -1,9 +1,7 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct HomeView: View {
     @EnvironmentObject private var store: QuizStore
-    @State private var showImporter = false
     @State private var showFormatHelp = false
 
     var body: some View {
@@ -26,7 +24,7 @@ struct HomeView: View {
                     .padding(.top, 6)
 
                     if store.banks.isEmpty {
-                        EmptyBankView(importAction: { showImporter = true }, helpAction: { showFormatHelp = true })
+                        EmptyBankView(importAction: { FilePicker.pick() }, helpAction: { showFormatHelp = true })
                             .appearAnimation(delay: 0.1)
                     } else {
                         ForEach(Array(store.banks.enumerated()), id: \.element.id) { i, bank in
@@ -39,7 +37,7 @@ struct HomeView: View {
                         }
 
                         Button {
-                            showImporter = true
+                            FilePicker.pick()
                         } label: {
                             Label("导入新题库", systemImage: "plus.circle.fill")
                                 .font(.headline)
@@ -62,7 +60,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showImporter = true
+                        FilePicker.pick()
                     } label: {
                         Image(systemName: "square.and.arrow.down")
                     }
@@ -73,13 +71,6 @@ struct HomeView: View {
                     } label: {
                         Image(systemName: "questionmark.circle")
                     }
-                }
-            }
-            .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.zip, .json],
-                          allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
-                    store.importFiles(urls)
                 }
             }
             .sheet(isPresented: $showFormatHelp) {

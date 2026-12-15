@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // 兼容版：仅使用 iOS 14 可用的 SwiftUI API
 
@@ -99,7 +98,6 @@ struct LiteRestoreCard: View {
 
 struct LiteHomeView: View {
     @EnvironmentObject private var store: QuizStore
-    @State private var showImporter = false
 
     var body: some View {
         NavigationView {
@@ -124,7 +122,7 @@ struct LiteHomeView: View {
                             LiteBankRow(bank: bank)
                         }
                     }
-                    Button(action: { showImporter = true }) {
+                    Button(action: { FilePicker.pick() }) {
                         Label("导入题库", systemImage: "square.and.arrow.down")
                     }
                 }
@@ -142,13 +140,10 @@ struct LiteHomeView: View {
             .navigationTitle("刷题")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { showImporter = true }) {
+                    Button(action: { FilePicker.pick() }) {
                         Image(systemName: "square.and.arrow.down")
                     }
                 }
-            }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.zip, UTType.json], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { store.importFiles(urls) }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())

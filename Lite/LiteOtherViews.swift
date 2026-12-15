@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - 错题本 / 收藏
 
@@ -359,7 +358,6 @@ struct LiteAIView: View {
 struct LiteSettingsView: View {
     @EnvironmentObject private var store: QuizStore
     @EnvironmentObject private var settings: SettingsStore
-    @State private var showImporter = false
     @State private var testing = false
     @State private var testText: String?
     @State private var confirm: LiteDanger?
@@ -438,13 +436,13 @@ struct LiteSettingsView: View {
                         let ids = idx.map { store.banks[$0].id }
                         ids.forEach { store.deleteBank($0) }
                     }
-                    Button("导入题库（.zip / .json）") { showImporter = true }
+                    Button("导入题库（.zip / .json）") { FilePicker.pick() }
                 }
 
-                Section(header: Text("全局备份"), footer: Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。")) {
+                Section(header: Text("全局备份"), footer: Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n如果在这里选不了文件，可以在「文件」App 里长按备份，点「分享」，再选择刷题 App。\n备份文件里有你的 API Key，请不要发给别人。")) {
                     Button(exporting ? "正在导出…" : "导出全局备份") { export() }
                         .disabled(exporting)
-                    Button("从备份恢复") { showImporter = true }
+                    Button("从备份恢复") { FilePicker.pick(multiple: false) }
                     if let e = exportError {
                         Text("导出失败：\(e)").font(.footnote).foregroundColor(LiteColor.wrong)
                     }
@@ -466,9 +464,6 @@ struct LiteSettingsView: View {
             }
             .navigationTitle("设置")
             .sheet(item: $exported) { f in ShareSheet(url: f.url) }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.zip, UTType.json], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { store.importFiles(urls) }
-            }
             .alert(item: $confirm) { c in
                 Alert(title: Text("确定清空吗？"), message: Text("此操作不可撤销"),
                       primaryButton: .destructive(Text("清空")) {

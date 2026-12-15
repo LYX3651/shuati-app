@@ -1,10 +1,8 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var store: QuizStore
     @EnvironmentObject private var settings: SettingsStore
-    @State private var showImporter = false
     @State private var confirmAction: DangerAction?
     @State private var showFormat = false
     @State private var exporting = false
@@ -80,7 +78,7 @@ struct SettingsView: View {
                         ids.forEach { store.deleteBank($0) }
                     }
                     Button {
-                        showImporter = true
+                        FilePicker.pick()
                     } label: {
                         SettingRow(icon: "square.and.arrow.down.fill", color: Theme.accent, title: "导入题库（.zip / .json）")
                     }
@@ -104,13 +102,13 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(exporting)
-                    Button { showImporter = true } label: {
+                    Button { FilePicker.pick(multiple: false) } label: {
                         SettingRow(icon: "arrow.trianglehead.2.clockwise.rotate.90", color: Theme.violet, title: "从备份恢复")
                     }
                 } header: {
                     Text("全局备份")
                 } footer: {
-                    Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。")
+                    Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n如果在这里选不了文件，可以在「文件」App 里长按备份，点「分享」，再选择刷题 App。\n备份文件里有你的 API Key，请不要发给别人。")
                 }
 
                 Section {
@@ -140,9 +138,6 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(AuroraBackground(speed: 0.2))
             .navigationTitle("设置")
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.zip, .json], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { store.importFiles(urls) }
-            }
             .sheet(isPresented: $showFormat) { FormatHelpView() }
             .sheet(item: $exported) { f in ShareSheet(url: f.url).presentationDetents([.medium, .large]) }
             .alert("导出失败", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
