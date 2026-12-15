@@ -16,6 +16,8 @@ final class RestoreTests: XCTestCase {
         shot(app, "\(id)-1-settings")
         entry.tap()
 
+        // 模拟器首次打开文件选择器可能长时间白屏，先等它加载出来
+        _ = app.buttons["Browse"].firstMatch.waitForExistence(timeout: 60)
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '刷题备份' OR identifier CONTAINS '刷题备份'")).firstMatch
         if !file.waitForExistence(timeout: 8) {
             for name in ["Browse", "浏览", "On My iPhone", "我的 iPhone"] {
