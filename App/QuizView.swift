@@ -133,6 +133,7 @@ struct QuizView: View {
                     if now { Feedback.favorite() } else { Feedback.tap() }
                     favBounce += 1
                 }
+                .accessibilityLabel(fav ? "取消收藏" : "收藏题目")
             }
         }
     }

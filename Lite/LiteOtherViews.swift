@@ -244,10 +244,15 @@ struct LiteAIView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(question?.stem ?? exam.map { "\($0.title) · \($0.score) 分 · 答对 \($0.correctCount)/\($0.total)" } ?? "")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineLimit(4)
+                        if let q = question, let ref = ref {
+                            AIQuestionSummary(question: q, ref: ref, userAnswer: userAnswer,
+                                              badge: Text(q.type.title).font(.caption).bold().foregroundColor(LiteColor.accent))
+                        } else if let exam = exam {
+                            Text("\(exam.title) · \(exam.score) 分 · 答对 \(exam.correctCount)/\(exam.total)")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                                .lineLimit(4)
+                        }
                         if !settings.aiConfigured {
                             Text("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、Key 和模型。")
                                 .foregroundColor(LiteColor.wrong)

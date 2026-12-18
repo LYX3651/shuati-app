@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,7 +40,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -71,6 +76,7 @@ import com.shuati.app.data.QuizStore
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.QRef
 import com.shuati.app.data.Question
+import com.shuati.app.data.QuestionType
 import com.shuati.app.data.Settings
 
 @Composable
@@ -82,11 +88,16 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
     val listState = rememberLazyListState()
     val configured = Settings.aiConfigured
 
+    LaunchedEffect(ref) {
+        if (examId == null && question != null && ref != null) QuizStore.setFavorite(ref, true)
+    }
     LaunchedEffect(configured) { if (configured) chat.begin() }
     DisposableEffect(Unit) { onDispose { chat.dispose() } }
 
     val visible = chat.visible
     LaunchedEffect(visible.size, visible.lastOrNull()?.content?.length, visible.lastOrNull()?.activities?.size) {
+        // 首次讲解时保留题干和选项，追问时再跟随输出。
+        if (question != null && visible.size <= 1) return@LaunchedEffect
         val last = listState.layoutInfo.totalItemsCount - 1
         if (visible.isNotEmpty() && last >= 0 && chat.streaming) listState.animateScrollToItem(last)
     }
@@ -121,21 +132,7 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
                     }
                 }
             } else item {
-                Column(Modifier.fillMaxWidth().glass(22.dp).padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TypeBadge(question.type)
-                        Spacer(Modifier.weight(1f))
-                        if (!question.type.isSubjective) Text("答案 ${question.answerDisplay}", color = C.Correct, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(question.stem, fontSize = 14.sp, maxLines = 4, fontWeight = FontWeight.Medium)
-                    if (!answer.isNullOrEmpty()) {
-                        Text(
-                            "我的答案：${question.display(answer)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (question.isCorrect(answer)) C.Correct else C.Wrong
-                        )
-                    }
-                }
+                AiQuestionSummary(question, answer, ref != null && QuizStore.isFavorite(ref))
             }
             if (!configured) {
                 item {
@@ -241,6 +238,69 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
                 contentAlignment = Alignment.Center
             ) {
                 Icon(if (chat.streaming) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send, null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiQuestionSummary(question: Question, answer: List<String>?, favorite: Boolean) {
+    val dark = isSystemInDarkTheme()
+    val correct = if (dark) Color(0xFF5CDEA6) else Color(0xFF086B4A)
+    val wrong = if (dark) Color(0xFFFF8291) else Color(0xFFB51F3B)
+    val primary = MaterialTheme.colorScheme.onSurface
+    Column(
+        Modifier.fillMaxWidth().glass(22.dp).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TypeBadge(question.type)
+            Spacer(Modifier.weight(1f))
+            if (!question.type.isSubjective) {
+                Text("答案 ${question.answerDisplay}", color = correct, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+        Text(question.stem, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        question.options.forEach { option ->
+            val isAnswer = option.key in question.answer
+            val selected = option.key in answer.orEmpty()
+            val missed = question.type == QuestionType.multiple && isAnswer && !selected && !answer.isNullOrEmpty()
+            val tint = when {
+                isAnswer -> correct
+                selected -> wrong
+                else -> primary
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.widthIn(min = 24.dp).heightIn(min = 24.dp).clip(CircleShape)
+                        .background(tint.copy(alpha = if (isAnswer || selected) 0.12f else 0.06f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(option.key, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tint)
+                }
+                Text(option.text, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 22.sp)
+                if (missed) {
+                    Text("漏选", color = correct, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                } else if (isAnswer || selected) {
+                    Icon(
+                        if (isAnswer) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                        if (isAnswer) "正确答案" else "错选",
+                        tint = tint, modifier = Modifier.padding(top = 3.dp).size(18.dp)
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!answer.isNullOrEmpty()) {
+                Text(
+                    "我的答案：${question.display(answer)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (question.isCorrect(answer)) correct else wrong, modifier = Modifier.weight(1f)
+                )
+            }
+            if (favorite) {
+                val dim = primary.copy(alpha = 0.7f)
+                Icon(Icons.Rounded.Star, null, tint = dim, modifier = Modifier.size(14.dp))
+                Text(" 已收藏", fontSize = 12.sp, color = dim)
             }
         }
     }

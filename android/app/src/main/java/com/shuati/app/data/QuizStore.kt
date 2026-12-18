@@ -349,9 +349,14 @@ object QuizStore {
         )
     }
 
+    fun setFavorite(ref: QRef, favorite: Boolean) {
+        if (isFavorite(ref) == favorite) return
+        updateUser { u -> u.copy(favorites = if (favorite) u.favorites + (ref.key to System.currentTimeMillis()) else u.favorites - ref.key) }
+    }
+
     fun toggleFavorite(ref: QRef): Boolean {
         val now = !isFavorite(ref)
-        updateUser { u -> u.copy(favorites = if (now) u.favorites + (ref.key to System.currentTimeMillis()) else u.favorites - ref.key) }
+        setFavorite(ref, now)
         return now
     }
 

@@ -60,7 +60,8 @@ struct AIExplainView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: chat.visibleMessages.last?.content) { _, _ in
-                    if chat.isStreaming {
+                    // 首次讲解时保留题干和选项，追问时再跟随输出。
+                    if chat.isStreaming && (isExam || chat.visibleMessages.count > 1) {
                         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
                     }
                 }
@@ -72,6 +73,7 @@ struct AIExplainView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("关闭讲解")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
@@ -125,8 +127,10 @@ struct AIExplainView: View {
     @ViewBuilder
     private var questionCard: some View {
         switch subject {
-        case .question(let q, _, let a):
-            questionCardView(q, userAnswer: a)
+        case .question(let q, let ref, let a):
+            AIQuestionSummary(question: q, ref: ref, userAnswer: a, badge: TypeBadge(type: q.type))
+                .padding(16)
+                .glassCard(22)
         case .exam(let rec):
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -145,30 +149,6 @@ struct AIExplainView: View {
             .padding(16)
             .glassCard(22)
         }
-    }
-
-    private func questionCardView(_ question: Question, userAnswer: [String]?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                TypeBadge(type: question.type)
-                Spacer()
-                if !question.type.isSubjective {
-                    Text("答案 \(question.answerDisplay)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.correct)
-                }
-            }
-            Text(question.stem)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(4)
-            if let ua = userAnswer, !ua.isEmpty {
-                Text("我的答案：\(question.display(for: ua))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(question.isCorrect(ua) ? Theme.correct : Theme.wrong)
-            }
-        }
-        .padding(16)
-        .glassCard(22)
     }
 
     private var notConfiguredCard: some View {

@@ -379,15 +379,17 @@ final class QuizStore: ObservableObject {
         if correct { u.dailyCorrect[day, default: 0] += 1 }
     }
 
+    func setFavorite(_ favorite: Bool, for ref: QRef) {
+        guard isFavorite(ref) != favorite else { return }
+        user.favorites[ref.key] = favorite ? Date() : nil
+        saveUser()
+    }
+
     @discardableResult
     func toggleFavorite(_ ref: QRef) -> Bool {
-        if user.favorites[ref.key] != nil {
-            user.favorites[ref.key] = nil
-        } else {
-            user.favorites[ref.key] = Date()
-        }
-        saveUser()
-        return user.favorites[ref.key] != nil
+        let favorite = !isFavorite(ref)
+        setFavorite(favorite, for: ref)
+        return favorite
     }
 
     func addToWrong(_ ref: QRef) {
