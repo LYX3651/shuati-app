@@ -93,7 +93,7 @@ fun BankScreen(bankId: String) {
             nav.push(Screen.Quiz(session))
         } else {
             hint = when (mode) {
-                QuizMode.Wrong -> "这个题库还没有错题，继续保持！"
+                QuizMode.Wrong, QuizMode.RandomWrong -> "这个题库还没有错题，继续保持！"
                 QuizMode.Favorites -> "还没有收藏题目，做题时点右上角星标即可收藏"
                 else -> "没有可以练习的题目"
             }
@@ -175,6 +175,17 @@ fun BankScreen(bankId: String) {
                 Row(Modifier.appear(row + 2), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     pair.forEach { ModeTile(it, Modifier.weight(1f)) }
                 }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().bounceClick { start(QuizMode.RandomWrong) }
+                    .glass(22.dp, C.Wrong.copy(alpha = 0.08f)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = C.Wrong)
+                Text("错题随机练习", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text("${s.wrongBook} 题", fontSize = 14.sp)
             }
 
             // 题型分布

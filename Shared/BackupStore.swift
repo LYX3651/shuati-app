@@ -4,7 +4,8 @@ import UIKit
 /// 已读取、等待用户确认的备份
 struct PendingRestore: Identifiable {
     let id = UUID()
-    let content: BackupContent
+    var content: BackupContent
+    var unlockError: String?
     /// 解压出来的临时目录，恢复或取消后删除
     let tempDir: URL
 
@@ -23,7 +24,7 @@ extension QuizStore {
     }
 
     /// 打包当前全部状态，完成后在主线程返回 ZIP 路径
-    func exportBackup(completion: @escaping (Result<URL, Error>) -> Void) {
+    func exportBackup(password: String? = nil, completion: @escaping (Result<URL, Error>) -> Void) {
         let banks = self.banks.map { b in
             BackupBank(bank: b, directory: banksURL.appendingPathComponent(b.id, isDirectory: true))
         }
@@ -39,10 +40,10 @@ extension QuizStore {
         let url = dir.appendingPathComponent("刷题备份-\(f.string(from: Date())).zip")
         ioQueue.async {
             let result = Result<URL, Error> {
-                // 备份里有 API Key，只保留最近一次导出的临时文件
+                // 只保留最近一次导出的临时文件
                 try? FileManager.default.removeItem(at: dir)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                try BackupCodec.write(content, to: url)
+                try BackupCodec.write(content, to: url, password: password)
                 return url
             }
             DispatchQueue.main.async { completion(result) }
@@ -55,9 +56,31 @@ extension QuizStore {
         try? FileManager.default.removeItem(at: p.tempDir)
     }
 
+    /// 密码校验通过后才允许确认，失败时保留原始备份，用户可直接重试。
+    func unlockRestore(password: String) {
+        guard let p = pendingRestore, let locked = p.content.locked, !isImporting else { return }
+        setImporting(true)
+        ioQueue.async {
+            let settings = try? locked.open(password: password)
+            DispatchQueue.main.async {
+                self.setImporting(false)
+                guard self.pendingRestore?.id == p.id else { return }
+                var updated = p
+                if let settings {
+                    updated.content.settings = settings
+                    updated.content.locked = nil
+                    updated.unlockError = nil
+                } else {
+                    updated.unlockError = "密码错误或备份已损坏，请重试。"
+                }
+                self.pendingRestore = updated
+            }
+        }
+    }
+
     /// 用备份替换本机全部数据与设置
     func confirmRestore() {
-        guard let p = pendingRestore else { return }
+        guard let p = pendingRestore, p.content.locked == nil, let settings = p.content.settings else { return }
         pendingRestore = nil
         let banksURL = self.banksURL
         setImporting(true)
@@ -68,7 +91,7 @@ extension QuizStore {
                 self.setImporting(false)
                 switch result {
                 case .success:
-                    SettingsStore.shared.apply(p.content.settings)
+                    SettingsStore.shared.apply(settings)
                     self.replaceAll(banks: p.content.banks.map { $0.bank }, user: p.content.user, exams: p.content.exams)
                     self.importNotice = ImportNotice(success: true, title: "恢复完成",
                                                      message: "已恢复 \(p.content.banks.count) 个题库、学习记录和全部设置")

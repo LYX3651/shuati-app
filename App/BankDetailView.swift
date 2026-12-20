@@ -78,6 +78,20 @@ struct BankDetailView: View {
                 }
                 .appearAnimation(delay: 0.1)
 
+                Button { start(.randomWrong) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "shuffle").foregroundStyle(Theme.wrong)
+                        Text("错题随机练习").font(.headline)
+                        Spacer()
+                        Text("\(stats.wrongBook) 题").font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .glassCard(22, tint: Theme.wrong.opacity(0.08), interactive: true)
+
                 typeBreakdown(bank)
                     .appearAnimation(delay: 0.15)
             }
@@ -182,7 +196,7 @@ struct BankDetailView: View {
             session = s
         } else {
             switch mode {
-            case .wrong: emptyHint = "这个题库还没有错题，继续保持！"
+            case .wrong, .randomWrong: emptyHint = "这个题库还没有错题，继续保持！"
             case .favorites: emptyHint = "还没有收藏题目，做题时点击右上角星标即可收藏"
             default: emptyHint = "没有可以练习的题目"
             }

@@ -28,9 +28,19 @@ enum Demo {
         log("start")
         store.importFiles([documents.appendingPathComponent("in.zip")])
         poll("restore-pending", until: { store.pendingRestore != nil }) {
-            store.confirmRestore()
+            guard store.pendingRestore?.content.locked != nil else { log("failed encrypted import"); return }
+            store.unlockRestore(password: "ShuatiTest034")
+            poll("unlocked", until: { store.pendingRestore?.content.settings != nil }) {
+                store.confirmRestore()
+            }
             poll("restored", until: { store.importNotice?.title == "恢复完成" }) {
-                store.exportBackup { result in
+                guard let id = store.banks.first(where: { !store.wrongRefs(bankId: $0.id).isEmpty })?.id,
+                      let session = store.makeSession(bankId: id, mode: .randomWrong, recite: true),
+                      session.recite, session.index == 0,
+                      session.refs.map({ $0.key }).sorted() == store.wrongRefs(bankId: id).map({ $0.key }).sorted(),
+                      store.makeSession(bankId: "missing", mode: .randomWrong) == nil
+                else { log("failed random wrong practice"); return }
+                store.exportBackup(password: "ShuatiTest034") { result in
                     switch result {
                     case .success(let url):
                         let out = documents.appendingPathComponent("out.zip")

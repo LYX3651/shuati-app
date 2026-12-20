@@ -6,6 +6,8 @@ struct SettingsView: View {
     @State private var confirmAction: DangerAction?
     @State private var showFormat = false
     @State private var exporting = false
+    @State private var showPassword = false
+    @State private var exportPassword: String?
     @State private var exported: SharedFile?
     @State private var exportError: String?
 
@@ -102,13 +104,26 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(exporting)
+                    .sheet(isPresented: $showPassword, onDismiss: {
+                        if let password = exportPassword {
+                            exportPassword = nil
+                            writeBackup(password: password)
+                        }
+                    }) {
+                        ScrollView {
+                            BackupPasswordForm(creating: true, submit: {
+                                exportPassword = $0
+                                showPassword = false
+                            }, cancel: { showPassword = false })
+                        }
+                    }
                     Button { FilePicker.pick(multiple: false) } label: {
                         SettingRow(icon: "arrow.trianglehead.2.clockwise.rotate.90", color: Theme.violet, title: "从备份恢复")
                     }
                 } header: {
                     Text("全局备份")
                 } footer: {
-                    Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n如果在这里选不了文件，可以在「文件」App 里长按备份，点「分享」，再选择刷题 App。\n备份文件里有你的 API Key，请不要发给别人。")
+                    Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n如果在这里选不了文件，可以在「文件」App 里长按备份，点「分享」，再选择刷题 App。\n配置了 AI 或搜索 Key 时，导出需设置密码。仅设置加密，题库和记录仍可读取。")
                 }
 
                 Section {
@@ -167,8 +182,16 @@ struct SettingsView: View {
 
     private func export() {
         Feedback.tap()
+        if settings.backup().hasKeys {
+            showPassword = true
+        } else {
+            writeBackup(password: nil)
+        }
+    }
+
+    private func writeBackup(password: String?) {
         exporting = true
-        store.exportBackup { result in
+        store.exportBackup(password: password) { result in
             exporting = false
             switch result {
             case .success(let url): exported = SharedFile(url: url)

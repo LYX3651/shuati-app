@@ -66,6 +66,16 @@ struct LiteRestoreCard: View {
         ZStack {
             if let p = store.pendingRestore {
                 Color.black.opacity(0.4).edgesIgnoringSafeArea(.all)
+                if p.content.locked != nil {
+                    BackupUnlockCard(pending: p)
+                } else {
+                    confirmation(p)
+                }
+            }
+        }
+    }
+
+    private func confirmation(_ p: PendingRestore) -> some View {
                 VStack(spacing: 14) {
                     Text("恢复这份备份？").font(.headline)
                     Text(p.summary)
@@ -89,8 +99,6 @@ struct LiteRestoreCard: View {
                 .background(RoundedRectangle(cornerRadius: 18).fill(Color(UIColor.systemBackground)))
                 .frame(maxWidth: 420)
                 .padding(24)
-            }
-        }
     }
 }
 
@@ -214,6 +222,7 @@ struct LiteBankView: View {
                         }
                         modeButton("随机练习", icon: "shuffle", detail: nil) { start(.random) }
                         modeButton("错题练习", icon: "xmark.circle", detail: "\(s.wrongBook) 题") { start(.wrong) }
+                        modeButton("错题随机练习", icon: "shuffle", detail: "\(s.wrongBook) 题") { start(.randomWrong) }
                         modeButton("收藏练习", icon: "star", detail: "\(s.favorites) 题") { start(.favorites) }
                         modeButton("未做题目", icon: "circle.dashed", detail: "\(s.total - s.answered) 题") {
                             let refs = bank.questions.map { QRef(bankId: bankId, questionId: $0.id) }.filter { store.record($0) == nil }
@@ -285,7 +294,7 @@ struct LiteBankView: View {
         if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite) {
             session = s
         } else {
-            hint = LiteHint(text: mode == .wrong ? "这个题库还没有错题" : (mode == .favorites ? "还没有收藏题目" : "没有可练习的题目"))
+            hint = LiteHint(text: (mode == .wrong || mode == .randomWrong) ? "这个题库还没有错题" : (mode == .favorites ? "还没有收藏题目" : "没有可练习的题目"))
         }
     }
 }

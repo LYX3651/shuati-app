@@ -73,7 +73,11 @@ struct RootView: View {
             if let p = store.pendingRestore {
                 ZStack {
                     Color.black.opacity(0.3).ignoresSafeArea()
-                    RestoreCard(summary: p.summary)
+                    if p.content.locked != nil {
+                        BackupUnlockCard(pending: p)
+                    } else {
+                        RestoreCard(summary: p.summary)
+                    }
                 }
                 .transition(.opacity)
             }

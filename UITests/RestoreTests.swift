@@ -34,6 +34,12 @@ final class RestoreTests: XCTestCase {
             let b = app.buttons[name].firstMatch
             if b.waitForExistence(timeout: 2), b.isHittable { b.tap(); break }
         }
+        let password = app.secureTextFields["backup.password"].firstMatch
+        guard password.waitForExistence(timeout: 10) else { return XCTFail("未要求解锁加密备份") }
+        shot(app, "\(id)-unlock")
+        password.tap()
+        password.typeText("ShuatiTest034")
+        app.buttons["解锁"].firstMatch.tap()
         let confirm = app.buttons["恢复并替换"].firstMatch
         let ok = confirm.waitForExistence(timeout: 10)
         shot(app, "\(id)-3-confirm")

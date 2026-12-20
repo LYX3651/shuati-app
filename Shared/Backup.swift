@@ -4,14 +4,14 @@ import Foundation
 //
 // ZIP 结构（与安卓 Backup.kt 保持一致，日期一律为毫秒时间戳）：
 //   backup.json              清单：format / version / platform / createdAt / 数量
-//   settings.json            全部设置，含 AI 与搜索的 Key
+//   settings.json (v1) 或 settings.enc (v2，加密所有设置及 AI、搜索 Key)
 //   userdata.json            做题记录、错题、收藏、AI 讲解、进度、每日统计
 //   exams.json               考试记录
 //   banks/<序号>/bank.json    题库及其图片
 
 struct BackupManifest: Codable, Equatable {
     static let formatName = "shuati-backup"
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var format: String
     var version: Int
@@ -47,6 +47,10 @@ struct BackupSettings: Codable, Equatable {
     var searchEngine: String?
     /// 各搜索服务商的 Key：bocha / zhipu / tavily
     var searchKeys: [String: String]?
+
+    var hasKeys: Bool {
+        !(aiKey ?? "").isEmpty || searchKeys?.values.contains(where: { !$0.isEmpty }) == true
+    }
 }
 
 struct BackupBank {
@@ -57,7 +61,8 @@ struct BackupBank {
 
 struct BackupContent {
     var manifest: BackupManifest
-    var settings: BackupSettings
+    var settings: BackupSettings?
+    var locked: LockedSettings? = nil
     var user: UserData
     var exams: [ExamRecord]
     var banks: [BackupBank]
@@ -115,13 +120,20 @@ enum BackupCodec {
 
     // MARK: 写入
 
-    static func write(_ content: BackupContent, to url: URL) throws {
+    static func write(_ content: BackupContent, to url: URL, password: String? = nil) throws {
+        guard let settings = content.settings, content.locked == nil else { throw BackupError.damaged("设置") }
+        if settings.hasKeys && password == nil { throw LockedSettings.Failure.passwordRequired }
+        let enc = makeEncoder()
+        var manifest = content.manifest
+        manifest.version = password == nil ? 1 : BackupManifest.currentVersion
+        let header = try enc.encode(manifest)
+        let json = try enc.encode(settings)
+        let payload = try password.map { try LockedSettings.seal(json, password: $0, manifest: header) } ?? json
         let fm = FileManager.default
         try? fm.removeItem(at: url)
-        let enc = makeEncoder()
         let zip = try ZipWriter(url: url)
-        try zip.add("backup.json", data: enc.encode(content.manifest))
-        try zip.add("settings.json", data: enc.encode(content.settings))
+        try zip.add("backup.json", data: header)
+        try zip.add(password == nil ? "settings.json" : "settings.enc", data: payload)
         try zip.add("userdata.json", data: enc.encode(content.user))
         try zip.add("exams.json", data: enc.encode(content.exams))
         for (i, item) in content.banks.enumerated() {
@@ -176,7 +188,23 @@ enum BackupCodec {
               manifest.format == BackupManifest.formatName else { throw BackupError.notBackup }
         guard manifest.version <= BackupManifest.currentVersion else { throw BackupError.newerVersion }
 
-        let settings = try load(BackupSettings.self, "settings.json", "设置")
+        let encrypted = root.appendingPathComponent("settings.enc")
+        let settings: BackupSettings?
+        let locked: LockedSettings?
+        if manifest.version == 2 {
+            guard !FileManager.default.fileExists(atPath: root.appendingPathComponent("settings.json").path),
+                  let bytes = try? Data(contentsOf: encrypted), bytes.count > 44 else {
+                throw BackupError.damaged("加密设置")
+            }
+            settings = nil
+            locked = LockedSettings(data: bytes, manifest: data)
+        } else {
+            guard manifest.version == 1, !FileManager.default.fileExists(atPath: encrypted.path) else {
+                throw BackupError.damaged("设置格式")
+            }
+            settings = try load(BackupSettings.self, "settings.json", "设置")
+            locked = nil
+        }
         let raw = try load(StrictUser.self, "userdata.json", "学习记录")
         let exams = try load([ExamRecord].self, "exams.json", "考试记录")
         var user = UserData()
@@ -203,7 +231,7 @@ enum BackupCodec {
             banks.append(BackupBank(bank: bank, directory: dir))
         }
         guard banks.count == manifest.bankCount else { throw BackupError.damaged("题库数量不符") }
-        return BackupContent(manifest: manifest, settings: settings, user: user, exams: exams, banks: banks)
+        return BackupContent(manifest: manifest, settings: settings, locked: locked, user: user, exams: exams, banks: banks)
     }
 
     /// 解析出错的字段位置，便于定位问题

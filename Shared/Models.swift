@@ -198,6 +198,7 @@ enum QuizMode: Equatable {
     case random
     case chapter(String)
     case wrong
+    case randomWrong
     case favorites
     case custom
 
@@ -207,6 +208,7 @@ enum QuizMode: Equatable {
         case .random: return "随机练习"
         case .chapter(let c): return c
         case .wrong: return "错题练习"
+        case .randomWrong: return "错题随机练习"
         case .favorites: return "收藏练习"
         case .custom: return "专项练习"
         }

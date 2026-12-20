@@ -429,6 +429,7 @@ object QuizStore {
                 b.questions.filter { it.chapter == mode.name }.map { QRef(b.id, it.id) }
             }
             QuizMode.Wrong -> custom ?: wrongRefs(bankId)
+            QuizMode.RandomWrong -> wrongRefs(bankId).shuffled()
             QuizMode.Favorites -> custom ?: favoriteRefs(bankId)
             QuizMode.Custom -> (custom ?: emptyList()).filter { question(it) != null }
         }
@@ -449,7 +450,7 @@ object QuizStore {
     fun backupFileName(): String = "刷题备份-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(System.currentTimeMillis()) + ".zip"
 
     /** 把当前全部状态写入用户选择的位置 */
-    fun exportBackup(uri: Uri) {
+    fun exportBackup(uri: Uri, password: String?) {
         val list = banks.map { BackupBank(it, File(banksDir, it.id)) }
         val content = BackupContent(
             BackupManifest(BackupManifest.FORMAT, BackupManifest.VERSION, BuildConfig.VERSION_NAME, "android",
@@ -461,12 +462,12 @@ object QuizStore {
             val error = withContext(io) {
                 runCatching {
                     val out = appContext.contentResolver.openOutputStream(uri, "wt") ?: throw Exception("无法写入所选位置")
-                    out.use { BackupCodec.write(content, it) }
+                    out.use { BackupCodec.write(content, it, password) }
                 }.exceptionOrNull()
             }
             isImporting = false
             if (error == null) {
-                importNotice = ImportNotice(true, "备份已导出", "文件里有你的 API Key，请妥善保管")
+                importNotice = ImportNotice(true, "备份已导出", if (password != null) "设置和 API Key 已加密，请单独保存密码" else "请妥善保管备份文件")
                 Feedback.complete()
             } else {
                 importNotice = ImportNotice(false, "导出失败", error.message ?: "未知错误")
@@ -481,9 +482,27 @@ object QuizStore {
         scope.launch(io) { p.tempDir.deleteRecursively() }
     }
 
+    fun unlockRestore(password: String) {
+        val p = pendingRestore ?: return
+        if (isImporting || p.content.locked == null) return
+        isImporting = true
+        scope.launch {
+            val content = withContext(io) {
+                runCatching { BackupCodec.unlock(p.content, password) }.getOrNull()
+            }
+            isImporting = false
+            if (pendingRestore !== p) return@launch
+            pendingRestore = if (content == null) {
+                PendingRestore(p.content, p.tempDir, "密码错误或备份已损坏，请重试。")
+            } else PendingRestore(content, p.tempDir)
+        }
+    }
+
     /** 用备份替换本机全部数据与设置 */
     fun confirmRestore() {
         val p = pendingRestore ?: return
+        if (p.content.locked != null) return
+        val settings = p.content.settings ?: return
         pendingRestore = null
         isImporting = true
         scope.launch {
@@ -497,7 +516,7 @@ object QuizStore {
                 Feedback.wrong()
                 return@launch
             }
-            Settings.apply(p.content.settings)
+            Settings.apply(settings)
             sequenceOverrides.clear()
             user = p.content.user
             applyBanks(p.content.banks.map { it.bank }.sortedByDescending { it.importedAt })

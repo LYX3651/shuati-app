@@ -505,8 +505,9 @@ final class QuizStore: ObservableObject {
         case .chapter(let c):
             guard let id = bankId, let b = bank(id) else { return nil }
             refs = b.questions.filter { $0.chapter == c }.map { QRef(bankId: id, questionId: $0.id) }
-        case .wrong:
+        case .wrong, .randomWrong:
             refs = wrongRefs(bankId: bankId)
+            if mode == .randomWrong { refs.shuffle() }
         case .favorites:
             refs = favoriteRefs(bankId: bankId)
         case .custom:

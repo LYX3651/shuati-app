@@ -257,6 +257,15 @@ private fun TabItem(label: String, icon: ImageVector, color: Color, selected: Bo
 @Composable
 private fun RestoreDialog() {
     val p = QuizStore.pendingRestore ?: return
+    if (p.content.locked != null) {
+        if (!QuizStore.isImporting) {
+            androidx.compose.runtime.key(p) {
+                BackupPasswordDialog(creating = false, error = p.unlockError,
+                    submit = { QuizStore.unlockRestore(it) }, cancel = { QuizStore.cancelRestore() })
+            }
+        }
+        return
+    }
     val m = p.content.manifest
     val time = remember(p) { java.text.SimpleDateFormat("yyyy年M月d日 HH:mm", java.util.Locale.CHINA).format(m.createdAt) }
     androidx.compose.material3.AlertDialog(

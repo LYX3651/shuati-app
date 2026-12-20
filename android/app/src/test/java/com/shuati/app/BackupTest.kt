@@ -8,6 +8,7 @@ import java.util.zip.ZipFile
 
 /** 题型解析与跨平台备份。IOS_BACKUP 指向 iOS 恢复后重新导出的 ZIP 时，逐项核对内容没有变化 */
 class BackupTest {
+    private val fixturePassword = "ShuatiTest034"
     private val png = ByteArray(300) { (it * 7).toByte() }
 
     private val banks = listOf(
@@ -63,10 +64,21 @@ class BackupTest {
         File(assets, "edu").mkdirs()
         val manifest = BackupManifest(BackupManifest.FORMAT, BackupManifest.VERSION, "0.3.0", "android", 1_765_300_000_000, 2, 25, 1)
         val zip = File("build/backup-android.zip")
-        zip.outputStream().use { BackupCodec.write(BackupContent(manifest, settings, user, exams, banks.map { b -> BackupBank(b, File(assets, b.id)) }), it) }
+        val source = BackupContent(manifest, settings, user, exams, banks.map { b -> BackupBank(b, File(assets, b.id)) })
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupCodec.write(source, java.io.ByteArrayOutputStream())
+        }
+        zip.outputStream().use { BackupCodec.write(source, it, fixturePassword) }
         val dir = File("build/backup-test/read")
         unzip(zip, dir)
-        val c = BackupCodec.read(BackupCodec.locate(dir)!!)
+        assertFalse(File(dir, "settings.json").exists())
+        assertTrue(File(dir, "settings.enc").isFile)
+        assertFalse(dir.walkTopDown().filter { it.isFile }.any { it.readText().contains("test-key") })
+        val locked = BackupCodec.read(BackupCodec.locate(dir)!!)
+        assertEquals(2, locked.manifest.version)
+        assertNull(locked.settings)
+        assertThrows(java.security.GeneralSecurityException::class.java) { BackupCodec.unlock(locked, "wrong-password") }
+        val c = BackupCodec.unlock(locked, fixturePassword)
         check(c)
 
         // 安装到题库目录后，旧题库被替换，图片保留
@@ -87,10 +99,45 @@ class BackupTest {
         org.junit.Assume.assumeTrue(!path.isNullOrBlank())
         val dir = File("build/backup-test/ios")
         unzip(File(path!!), dir)
-        val c = BackupCodec.read(BackupCodec.locate(dir)!!)
+        val locked = BackupCodec.read(BackupCodec.locate(dir)!!)
+        assertEquals(2, locked.manifest.version)
+        val c = BackupCodec.unlock(locked, fixturePassword)
         assertEquals("ios", c.manifest.platform)
         check(c)
         println("IOS_BACKUP_OK")
+    }
+
+    @Test
+    fun protectsSearchKeysAndRejectsChanges() {
+        val config = BackupSettings(searchKeys = mapOf("bocha" to "test-search"))
+        assertTrue(config.hasKeys)
+        val header = "backup".toByteArray()
+        val plain = "测试数据".toByteArray()
+        val password = "备份测试🔐1234"
+        val bytes = LockedSettings.seal(plain, password, header)
+        assertFalse(bytes.contentEquals(LockedSettings.seal(plain, password, header)))
+        assertArrayEquals(plain, LockedSettings(bytes, header).open(password))
+        assertThrows(java.security.GeneralSecurityException::class.java) {
+            LockedSettings(bytes, "modified".toByteArray()).open(password)
+        }
+        bytes[32] = (bytes[32].toInt() xor 1).toByte()
+        assertThrows(java.security.GeneralSecurityException::class.java) { LockedSettings(bytes, header).open(password) }
+    }
+
+    @Test
+    fun keylessExportAndLegacyImport() {
+        val manifest = BackupManifest(BackupManifest.FORMAT, 1, "0.3.3", "android", 1L, 0, 0, 0)
+        val empty = BackupSettings(aiKey = "", searchKeys = mapOf("bocha" to ""))
+        val source = BackupContent(manifest, empty, user, emptyList(), emptyList())
+        val zip = File("build/legacy.zip")
+        zip.outputStream().use { BackupCodec.write(source, it) }
+        val dir = File("build/backup-test/legacy")
+        unzip(zip, dir)
+        assertEquals(empty, BackupCodec.read(dir).settings)
+        File(dir, "settings.json").writeText("""{"aiKey":"legacy-test"}""")
+        assertEquals("legacy-test", BackupCodec.read(dir).settings?.aiKey)
+        File(dir, "settings.enc").writeBytes(ByteArray(50))
+        assertThrows(BackupCodec.BackupException::class.java) { BackupCodec.read(dir) }
     }
 
     @Test

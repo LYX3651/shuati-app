@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.shuati.app.BuildConfig
 import com.shuati.app.data.AiChat
 import com.shuati.app.data.Feedback
+import com.shuati.app.data.LockedSettings
 import com.shuati.app.data.QuizStore
 import com.shuati.app.data.Settings
 import com.shuati.app.data.SearchEngine
@@ -108,11 +109,59 @@ private fun SettingRow(icon: ImageVector, color: Color, title: String, detail: S
 }
 
 @Composable
+internal fun BackupPasswordDialog(
+    creating: Boolean, error: String? = null, submit: (String) -> Unit, cancel: () -> Unit
+) {
+    // Keep passwords out of saved instance state.
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    val matches = java.text.Normalizer.normalize(password, java.text.Normalizer.Form.NFC) ==
+        java.text.Normalizer.normalize(confirmation, java.text.Normalizer.Form.NFC)
+    val valid = if (creating) LockedSettings.validPassword(password) && matches else password.isNotEmpty()
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text(if (creating) "设置备份密码" else "解锁备份") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (creating) "使用至少 8 位密码保护 AI 和搜索 Key 等设置。题库和学习记录不加密。请单独保存密码，遗忘后无法恢复。"
+                     else "请输入导出时设置的密码。解锁后还需确认，才会替换本机数据。")
+                OutlinedTextField(password, { password = it }, label = { Text("备份密码") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation())
+                if (creating) {
+                    OutlinedTextField(confirmation, { confirmation = it }, label = { Text("再次输入密码") },
+                        singleLine = true, isError = confirmation.isNotEmpty() && !matches,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = PasswordVisualTransformation())
+                    if (confirmation.isNotEmpty() && !matches) Text("两次输入的密码不一致", color = C.Wrong)
+                }
+                if (error != null) Text(error, color = C.Wrong)
+            }
+        },
+        confirmButton = { TextButton(onClick = { submit(password) }, enabled = valid) {
+            Text(if (creating) "加密并导出" else "解锁")
+        } },
+        dismissButton = { TextButton(onClick = cancel) { Text("取消") } }
+    )
+}
+
+@Composable
 fun SettingsScreen() {
     val nav = LocalNav.current
     val doImport = rememberImporter()
+    var showPassword by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf<String?>(null) }
     val doExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        uri?.let { QuizStore.exportBackup(it) }
+        val password = exportPassword
+        exportPassword = null
+        uri?.let { QuizStore.exportBackup(it, password) }
+    }
+    if (showPassword) {
+        BackupPasswordDialog(creating = true, submit = {
+            showPassword = false
+            exportPassword = it
+            doExport.launch(QuizStore.backupFileName())
+        }, cancel = { showPassword = false })
     }
     var thresholdMenu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -169,8 +218,8 @@ fun SettingsScreen() {
                 SettingRow(Icons.Rounded.Download, C.Accent, "导入题库（.zip / .json）", onClick = { Feedback.tap(); doImport() })
                 SettingRow(Icons.Rounded.Description, Color(0xFF8E8E9A), "题库格式说明", onClick = { Feedback.tap(); nav.push(Screen.Format) })
             }
-            Section("全局备份", "包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n备份文件里有你的 API Key，请不要发给别人。") {
-                SettingRow(Icons.Rounded.Upload, C.Correct, "导出全局备份", onClick = { Feedback.tap(); doExport.launch(QuizStore.backupFileName()) })
+            Section("全局备份", "包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n配置了 AI 或搜索 Key 时，导出需设置密码。仅设置加密，题库和记录仍可读取。") {
+                SettingRow(Icons.Rounded.Upload, C.Correct, "导出全局备份", onClick = { Feedback.tap(); if (Settings.backup().hasKeys) showPassword = true else doExport.launch(QuizStore.backupFileName()) })
                 SettingRow(Icons.Rounded.SettingsBackupRestore, C.Violet, "从备份恢复", onClick = { Feedback.tap(); doImport() })
             }
             Section("数据") {
