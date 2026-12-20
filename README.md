@@ -6,6 +6,21 @@
 
 [下载安装包](https://github.com/LYX3651/shuati-app/releases) · [示例题库](examples/bank.json) · [本地构建](docs/BUILD.md) · [参与贡献](CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
+## 45 秒认识刷题 · Practice Reimagined
+
+<p align="center">
+  <a href="https://github.com/LYX3651/shuati-app/releases/download/promo-v1/Shuati-ZH.mp4"><img src="docs/images/promo-zh.jpg" width="32%" alt="下载中文宣传片：重新定义刷题"></a>
+  &nbsp;
+  <a href="https://github.com/LYX3651/shuati-app/releases/download/promo-v1/Shuati-EN.mp4"><img src="docs/images/promo-en.jpg" width="32%" alt="Download the English trailer: Practice Reimagined"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/LYX3651/shuati-app/releases/download/promo-v1/Shuati-ZH.mp4">中文原片 · 124 MB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/LYX3651/shuati-app/releases/download/promo-v1/Shuati-EN.mp4">English trailer · 122 MB</a>
+</p>
+
+## 应用截图
+
 <p align="center">
   <img src="docs/images/home.png" width="30%" alt="学习首页：本周练习、错题和各题库进度">
   <img src="docs/images/essay.png" width="30%" alt="简答题：核对参考答案、标记掌握情况和打开 AI 讲解">
@@ -16,13 +31,13 @@
 
 ## 选择版本
 
-下表是首次开源时的可用安装包。后续版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
+当前版本 **0.3.4**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.2](https://github.com/LYX3651/shuati-app/releases/tag/latest) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.2](https://github.com/LYX3651/shuati-app/releases/tag/latest) |
-| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.3](https://github.com/LYX3651/shuati-app/releases/tag/android-latest) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-12-1) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-12-1) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/android-build-8-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
@@ -30,7 +45,7 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 
 1. **先试做一道题。** 首次启动已有示例题库。也可以[下载五道月球题](https://raw.githubusercontent.com/LYX3651/shuati-app/main/examples/bank.json)，保存为 JSON 后从首页导入。
 2. **选择练习方式。** 顺序练习会记住进度；也能按章节、随机或只做未答题。单选、多选和判断题自动判分，填空与简答题先自行回忆，再对照参考答案自评。
-3. **复习或模拟考试。** 错题按题库归类，连续答对达到设定次数后移出。考试支持按知识点抽题、打乱选项和限时交卷，报告展示薄弱章节、用时和历次成绩。桌面小组件可查看今日练习与题库进度。
+3. **复习或模拟考试。** 错题按题库归类，连续答对达到设定次数后移出。在题库中选择「错题随机练习」，即可打乱当前错题顺序，每轮不重复，不改变顺序练习进度。考试支持按知识点抽题、打乱选项和限时交卷，报告展示薄弱章节、用时和历次成绩。桌面小组件可查看今日练习与题库进度。
 
 ### 可选：AI 讲解
 
@@ -38,7 +53,13 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 
 从 0.3.3 起，单题讲解显示完整选项，区分正确项、错选和多选漏选。进入讲解页会自动收藏该题，重复打开不改变原收藏时间。整卷分析不会批量收藏。
 
-> **数据与隐私**：使用 AI 会把相应题目或考试信息发送到配置的服务。全局备份包含明文 API Key、题库和学习记录，不是分享题库的文件。提交问题时请用自制的最小示例。详见[数据说明](docs/PRIVACY.md)。
+> **数据与隐私**：使用 AI 会把相应题目或考试信息发送到配置的服务。从 0.3.4 起，当已配置 AI 或搜索 Key 时，全局备份会要求设置密码，加密全部设置。题库和学习记录仍可读取，备份不是分享题库的文件。提交问题时请用自制的最小示例。详见[数据说明](docs/PRIVACY.md)。
+
+## 换设备与备份
+
+在「设置 → 导出全局备份」保存 ZIP。没有配置 Key 时可直接导出；有 Key 时，设置至少 8 位的备份密码并再次确认。请将密码与备份分开保存，忘记密码后无法解锁。
+
+在新设备安装 0.3.4 或更高版本，选择「从备份恢复」，输入密码并核对摘要后再确认替换。新版仍可读取早期的未加密备份。建议重新导出，旧文件不会自动加密。
 
 ## 如何制作题库
 

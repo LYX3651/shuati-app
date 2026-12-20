@@ -76,29 +76,29 @@ struct LiteRestoreCard: View {
     }
 
     private func confirmation(_ p: PendingRestore) -> some View {
-                VStack(spacing: 14) {
-                    Text("恢复这份备份？").font(.headline)
-                    Text(p.summary)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(action: { store.confirmRestore() }) {
-                        Text("恢复并替换")
-                            .bold()
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.wrong))
-                    }
-                    Button(action: { store.cancelRestore() }) {
-                        Text("取消").frame(maxWidth: .infinity).padding(8)
-                    }
-                }
-                .padding(20)
-                .background(RoundedRectangle(cornerRadius: 18).fill(Color(UIColor.systemBackground)))
-                .frame(maxWidth: 420)
-                .padding(24)
+        VStack(spacing: 14) {
+            Text("恢复这份备份？").font(.headline)
+            Text(p.summary)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: { store.confirmRestore() }) {
+                Text("恢复并替换")
+                    .bold()
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.wrong))
+            }
+            Button(action: { store.cancelRestore() }) {
+                Text("取消").frame(maxWidth: .infinity).padding(8)
+            }
+        }
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(UIColor.systemBackground)))
+        .frame(maxWidth: 420)
+        .padding(24)
     }
 }
 
