@@ -31,13 +31,13 @@
 
 ## 选择版本
 
-当前版本 **0.3.4**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
+当前版本 **0.3.5**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-12-1) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-12-1) |
-| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.4](https://github.com/LYX3651/shuati-app/releases/tag/android-build-8-1) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-13-1) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-13-1) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/android-build-9-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
@@ -46,6 +46,19 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 1. **先试做一道题。** 首次启动已有示例题库。也可以[下载五道月球题](https://raw.githubusercontent.com/LYX3651/shuati-app/main/examples/bank.json)，保存为 JSON 后从首页导入。
 2. **选择练习方式。** 顺序练习会记住进度；也能按章节、随机或只做未答题。单选、多选和判断题自动判分，填空与简答题先自行回忆，再对照参考答案自评。
 3. **复习或模拟考试。** 错题按题库归类，连续答对达到设定次数后移出。在题库中选择「错题随机练习」，即可打乱当前错题顺序，每轮不重复，不改变顺序练习进度。考试支持按知识点抽题、打乱选项和限时交卷，报告展示薄弱章节、用时和历次成绩。桌面小组件可查看今日练习与题库进度。
+
+### 使用日志
+
+在「设置 → 使用日志」按时间查看练习与模拟考试，点击记录展开题目、所选答案、参考答案、累计正误次数和 AI 操作时间。可以搜索题库、题号、题干或所选答案，也可筛选答对、答错、问过 AI。
+
+- 每次提交分别记录，自评题按「已掌握 / 未掌握」计入统计。只看答案和考试未作答不会增加答错次数。考试日志按当时显示的顺序记录选项。
+- 思考用时只累计题目在前台可见的时间，来回切题可以累加。自评题计到揭晓答案，考试题计到最后一次选择；考试总倒计时不因切到后台而暂停。
+- 单题 AI 讲解区分请求、重新生成、追问和查看缓存；只读缓存不算提问，发起请求不代表模型一定成功回复。整卷分析不归入每道题。
+- 日志从 0.3.5 开始记录，次数沿用已有统计，不推算旧记录。保留最近 5,000 条，清空日志不影响统计。重置做题记录或删除题库也会清除对应日志。
+
+### iOS 灵动岛与锁屏
+
+在「设置 → 灵动岛与锁屏实时活动」开关。iOS 16.1 及以上、系统允许实时活动时，会显示今日做题数量，练习或考试时显示当前进度。切换到其他 App 后，在支持的机型上轻点灵动岛即可返回；没有灵动岛的设备可从锁屏实时活动返回。系统可能收起或结束活动。退出进程后重新打开不保证恢复到原来的临时会话。
 
 ### 可选：AI 讲解
 
