@@ -36,7 +36,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val rel = signingConfigs.getByName("release")
-            signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
+            // 未配置发布密钥时只生成未签名的 release，绝不回退到调试签名。
+            if (rel.storeFile != null) signingConfig = rel
         }
     }
 

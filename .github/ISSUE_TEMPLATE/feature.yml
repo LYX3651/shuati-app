@@ -1,0 +1,18 @@
+name: 功能建议
+description: 说说你在学习或制作题库时碰到的具体困难
+title: "[建议] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景和目前的困难
+      description: 请描述操作路径和平台，不要附带私人数据。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望如何改进
+      description: 可以用一道虚构的题或一个具体的操作示例说明。
+    validations:
+      required: true

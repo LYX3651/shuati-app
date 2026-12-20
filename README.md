@@ -1,111 +1,87 @@
-# 刷题 App（iOS / Android）
+# 刷题 · Shuati
 
-一个刷题应用，支持客观题以及填空、简答题，包含三个版本：
+把自己的题库放进手机，离线练习、整理错题、做限时模拟考试。想弄懂某道题时，可以接入自己的 AI 服务，对照原选项追问。
 
-| 版本 | 安装包 | 系统要求 | 界面 |
-|---|---|---|---|
-| 液态玻璃版 | `Shuati.ipa` | iOS 26+ | Liquid Glass、动态极光背景、彩纸/抖动动画、合成音效 |
-| 兼容版 | `ShuatiLite.ipa` | iOS 14+ | 原生列表风格，功能完整 |
-| 安卓版 | `Shuati.apk` | Android 7.0+ | 玻璃拟态卡片、流动背景、彩纸/抖动动画、合成音效 |
+**无需注册账号，基础练习无需联网。** 支持 iOS 和 Android，题库及全局备份可跨版本导入。
 
-两个 iOS 版本可同时安装（Bundle ID 不同），共用同一套核心代码（`Shared/`）。安卓版在 `android/` 下（Kotlin + Jetpack Compose），功能与 iOS 版一致，题库 zip 通用。
+[下载安装包](https://github.com/LYX3651/shuati-app/releases) · [示例题库](examples/bank.json) · [本地构建](docs/BUILD.md) · [参与贡献](CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
-## 功能
+<p align="center">
+  <img src="docs/images/home.png" width="30%" alt="学习首页：本周练习、错题和各题库进度">
+  <img src="docs/images/essay.png" width="30%" alt="简答题：核对参考答案、标记掌握情况和打开 AI 讲解">
+  <img src="docs/images/exam.png" width="30%" alt="模拟考试：设置题库、时长、题量和选项顺序">
+</p>
 
-- **刷题**：顺序练习（自动记住进度）、随机练习、章节练习、未做题目、背题模式
-- **题型**：单选、多选、判断、填空、简答（v0.3.0）。填空题和简答题自动进入背题模式：先看题，点「查看答案」后核对，再自评「掌握了 / 没掌握」
-- **背题模式**：默认只显示题目，点「查看答案」后显示答案和解析
-- **错题本 / 收藏按题库分开**（v0.3.0）：先选题库，再查看和练习
-- **桌面小组件**（v0.3.0）：今日刷题（题数、正确率、连续天数、近 7 天）和题库进度；iOS 16+ 另有锁屏小组件
-- **全局备份**（v0.3.0）：在设置中导出 / 恢复全部题库、学习记录、考试记录和设置（含 API Key），三个版本互通
-- **错题本**：答错自动加入；连续答对 N 次自动移出（可设置）；错题练习 / 乱序练习
-- **收藏**：任意题目一键收藏；收藏练习
-- **AI 讲解**：使用你自己的 API（OpenAI 兼容接口：DeepSeek、通义千问、Kimi、智谱、硅基流动、豆包、OpenAI、Claude 等），流式输出、可追问、结果本地缓存
-- **AI 联网搜索**（v0.2.0）：AI 通过工具调用自行决定是否搜索 / 阅读网页，支持博查、智谱 Web Search、Tavily（需填写搜索 Key）
-- **富文本**（v0.2.0）：AI 回复中的数学公式（KaTeX）、表格、代码块正确排版，渲染页面在 `web/`，iOS 与安卓共用
-- **高刷**（v0.2.0）：iOS 开启 ProMotion 120Hz，安卓自动选择最高刷新率
-- **考试模式**（v0.2.1）：按知识点分层抽题、打乱选项、5–10 分钟限时；交卷后给出得分、知识点正确率、薄弱点、复习建议与成绩趋势，可让 AI 深度分析
-- **性能**（v0.2.1）：统计缓存、合并保存、图片缓存、背景降帧（可在设置关闭动态背景）
-- **答题卡**、本轮结算、重做本轮错题
-- **数据统计**：正确率、今日做题数、连续打卡天数、近 7 天柱状图
-- **一键导入**：`.zip` / `.json`，可从「文件」、微信、QQ 中「用其他应用打开」直接导入
-- 音效（运行时合成，无需音频文件）+ 触感反馈，均可关闭
+<p align="center"><sub>iOS 液态玻璃版 · 模拟器截图，使用测试数据</sub></p>
 
-## 目录结构
+## 选择版本
 
-```
-Shared/      两个版本共用：模型、题库解析、ZIP 解压、存储、AI 客户端、音效
-App/         液态玻璃版界面（iOS 26，SwiftUI）
-Lite/        兼容版界面（iOS 14，SwiftUI）
-Widget/      iOS 桌面小组件扩展（两个版本共用）
-WidgetShared/ 小组件与主应用共用的数据和界面
-Resources/   图标等资源
-android/     安卓版（Kotlin + Jetpack Compose）
-tools/       题库转换脚本（PDF → bank.json → zip）
-project.yml  XcodeGen 工程描述
-.github/workflows/build-ipa.yml  云端打包 IPA
-.github/workflows/build-apk.yml  云端打包 APK
-```
+下表是首次开源时的可用安装包。后续版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
-## 打包 IPA
+| 版本 | 设备 | 安装包 |
+| --- | --- | --- |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.2](https://github.com/LYX3651/shuati-app/releases/tag/latest) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.2](https://github.com/LYX3651/shuati-app/releases/tag/latest) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.3](https://github.com/LYX3651/shuati-app/releases/tag/android-latest) |
 
-本项目在 GitHub Actions 的 macOS 26 / Xcode 26 环境中自动构建（Windows 无法直接编译 iOS 应用）：
+IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
-1. 推送到 GitHub 仓库的 `main` 分支（或在 Actions 页面手动运行 *Build IPA*）
-2. 构建完成后，在仓库的 **Releases → latest** 下载 `Shuati.ipa` 和 `ShuatiLite.ipa`（Actions 运行页面的 Artifacts 里也有）
+## 第一次使用
 
-生成的 IPA **未签名**，安装方式任选其一：
-- 爱思助手 / Sideloadly / AltStore：用自己的 Apple ID 签名安装（免费账号 7 天需重签）
-- TrollStore（支持的系统版本）：直接安装，永久有效
-- 有开发者账号：用 Xcode 或第三方签名工具重签
+1. **先试做一道题。** 首次启动已有示例题库。也可以[下载五道月球题](https://raw.githubusercontent.com/LYX3651/shuati-app/main/examples/bank.json)，保存为 JSON 后从首页导入。
+2. **选择练习方式。** 顺序练习会记住进度；也能按章节、随机或只做未答题。单选、多选和判断题自动判分，填空与简答题先自行回忆，再对照参考答案自评。
+3. **复习或模拟考试。** 错题按题库归类，连续答对达到设定次数后移出。考试支持按知识点抽题、打乱选项和限时交卷，报告展示薄弱章节、用时和历次成绩。桌面小组件可查看今日练习与题库进度。
 
-本地有 Mac 时也可以：`brew install xcodegen && xcodegen generate`，然后用 Xcode 打开 `Shuati.xcodeproj` 运行。
+### 可选：AI 讲解
 
-## 打包 APK（安卓）
+在「设置 → AI 讲解接口」填写兼容 Chat Completions 的接口地址、模型名和自己的 Key。讲解支持流式回复、追问、数学公式、代码与表格，首轮结果缓存在本机。联网搜索可单独配置或关闭。
 
-修改 `android/` 后推送到 `main` 会自动运行 *Build APK*，完成后在 **Releases → android-latest** 下载 `Shuati.apk`，直接安装即可（需允许"安装未知来源应用"）。
+从 0.3.3 起，单题讲解显示完整选项，区分正确项、错选和多选漏选。进入讲解页会自动收藏该题，重复打开不改变原收藏时间。整卷分析不会批量收藏。
 
-APK 使用固定的发布密钥签名，后续版本可直接覆盖安装、数据保留。密钥保存在仓库 Secrets（`KEYSTORE_B64`、`KEYSTORE_PASSWORD`）中，本地副本在 `android/signing/`（已加入 .gitignore，请妥善备份；丢失后新版本将无法覆盖安装旧版本）。
+> **数据与隐私**：使用 AI 会把相应题目或考试信息发送到配置的服务。全局备份包含明文 API Key、题库和学习记录，不是分享题库的文件。提交问题时请用自制的最小示例。详见[数据说明](docs/PRIVACY.md)。
 
-## 题库格式
+## 如何制作题库
 
-zip 内放一个 `bank.json`，可选 `images/` 目录：
+纯文字题库只需一份 UTF-8 JSON。以下内容即可直接导入：
 
 ```json
 {
-  "id": "my-bank",
-  "title": "题库名称",
+  "id": "my-first-bank",
+  "title": "我的第一份题库",
   "questions": [
-    {"id": "1", "type": "single", "chapter": "第一章", "stem": "题干",
-     "options": ["A. 选项一", "B. 选项二", "C. 选项三", "D. 选项四"],
-     "answer": "B", "explanation": "解析（可选）", "image": "images/1.png"},
-    {"id": "2", "type": "multiple", "stem": "多选题", "options": ["A. 甲", "B. 乙", "C. 丙"], "answer": "AC"},
-    {"id": "3", "type": "judge", "stem": "判断题", "answer": "正确"},
-    {"id": "4", "type": "fill", "stem": "第一空____，第二空____", "answer": ["甲", "乙"]},
-    {"id": "5", "type": "essay", "stem": "简答题", "answer": "参考答案"}
+    {
+      "id": "1",
+      "type": "single",
+      "stem": "一小时有多少分钟？",
+      "options": ["A. 30", "B. 60", "C. 90"],
+      "answer": "B"
+    }
   ]
 }
 ```
 
-- 同一个 `id` 的题库重复导入会覆盖更新，做题记录、错题、收藏按题目 `id` 保留
-- 填空题的空写成 `____`，多个空时 `answer` 用数组按顺序写；简答题的 `answer` 写参考答案
-- 完整的转换规范见 `docs/题库转换提示词.md`
-- 解析器比较宽松：`answer` 可写 `"AC"`、`["A","C"]`、`"A,C"`；判断题可写 `正确/错误`、`对/错`、`true/false`
+- 多选答案可写 `"AC"`，判断题可写 `"正确"` 或 `"错误"`，填空用 `____` 标出各空，按顺序给出答案数组。参见[五种题型](examples/bank.json)和[题库转换提示词](docs/题库转换提示词.md)。
+- 相同题库 ID 会更新原题库。学习记录按题库与题目的 ID 关联，更新时保持 ID 稳定，新建题库则换一个 ID。
+- 图片放进与 `bank.json` 同级的 `images/`，在题目中写 `"image": "images/1.png"`。运行以下命令校验并生成 ZIP（Python 3.10+，仅标准库）：
 
-## 全局备份格式
-
-备份是一个 ZIP：`backup.json`（清单）、`settings.json`、`userdata.json`、`exams.json`、`banks/<序号>/bank.json` 及图片，日期一律为毫秒时间戳。iOS 的实现在 `Shared/Backup.swift`，安卓在 `data/Backup.kt`，改动时两边要同步。备份含 API Key 明文。
-
-## iOS 小组件说明
-
-侧载签名通常不保留 App Group，所以小组件不用共享目录取数据：主应用更新数据时短暂监听 `127.0.0.1`，小组件刷新时取走快照并缓存。签名时不要勾选「移除插件 / 扩展」，安装后先打开一次 App，再添加小组件。
-
-## 转换 PDF 题库
-
-```powershell
-pip install pymupdf
-python tools/pdf2bank.py 题库.pdf --title 题库名称
+```sh
+python tools/pack_bank.py examples/bank.json moon.zip
 ```
 
-输出在 PDF 同目录的 `banks_out/题库名称/` 下（`bank.json` + 可直接导入的 `.zip`），并列出无法识别的题目。
-已经手工整理好的 `bank.json` 可以用 `python tools/pack_bank.py bank.json` 校验并打包。
+工具会打包整个 `images/`，校验有提示时仍可能输出 ZIP，分享前请核对报告和文件内容。PDF 文本提取、图标生成和两端编译见[开发指南](docs/BUILD.md)。
+
+## 源码导航
+
+| 位置 | 内容 |
+| --- | --- |
+| [App](App/) · [Lite](Lite/) · [Shared](Shared/) | 两套 SwiftUI 界面与共用的题库、练习、考试、存储和 AI 逻辑 |
+| [Widget](Widget/) · [WidgetShared](WidgetShared/) | iOS 小组件及统计快照 |
+| [android](android/) | Kotlin、Jetpack Compose 和原生小组件 |
+| [web](web/) | 两端共用的离线 Markdown 与公式渲染器 |
+| [tools](tools/) · [UITests](UITests/) | 题库工具与 iOS 界面测试 |
+
+欢迎[报告问题或提出建议](https://github.com/LYX3651/shuati-app/issues/new/choose)。涉及隐私或安全问题，请走[私密报告渠道](SECURITY.md)。
+
+## 许可
+
+Copyright © 2026 LYX3651 and contributors. 自有代码按 [GNU GPL 第 3 版](LICENSE)（仅此版本，`GPL-3.0-only`）发布，不提供担保。分发修改后的程序时须遵循该许可并按要求提供对应源码。第三方资源与工具沿用[各自许可](THIRD_PARTY_NOTICES.md)。

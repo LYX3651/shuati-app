@@ -1,0 +1,41 @@
+name: 报告问题
+description: 描述可重复出现的错误、闪退或显示异常
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开页面。请勿上传密钥、真实题库、全局备份或含个人信息的截图。安全问题请[私密报告](https://github.com/LYX3651/shuati-app/security/advisories/new)。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 受影响的平台
+      multiple: true
+      options:
+        - iOS 液态玻璃版
+        - iOS 兼容版
+        - Android
+        - 题库工具或其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本或提交号、操作系统版本
+      placeholder: "例如 ShuatiLite 0.3.2，iOS 17.6"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 导入问题请给出自制、脱敏的最小 JSON，而非真实备份。
+      placeholder: "1. 导入示例题库……"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际发生了什么？你期望看到什么？
+    validations:
+      required: true
