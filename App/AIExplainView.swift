@@ -7,8 +7,12 @@ enum AISubject {
 
 struct AIExplainView: View {
     let subject: AISubject
+    private var logID: String?
 
-    init(question: Question, ref: QRef, userAnswer: [String]?) { subject = .question(question, ref, userAnswer) }
+    init(question: Question, ref: QRef, userAnswer: [String]?, logID: String? = nil) {
+        subject = .question(question, ref, userAnswer)
+        self.logID = logID
+    }
     init(exam: ExamRecord) { subject = .exam(exam) }
 
     @EnvironmentObject private var store: QuizStore
@@ -114,7 +118,7 @@ struct AIExplainView: View {
     private func begin() {
         switch subject {
         case .question(let q, let r, let a):
-            chat.begin(question: q, ref: r, userAnswer: a)
+            chat.begin(question: q, ref: r, userAnswer: a, logID: logID)
         case .exam(let rec):
             let current = store.exam(rec.id) ?? rec
             let report = ExamReport(record: current, allExams: store.exams)

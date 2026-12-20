@@ -99,7 +99,8 @@ data class UserData(
     val aiCache: Map<String, String> = emptyMap(),
     val sequence: Map<String, Int> = emptyMap(),
     val daily: Map<String, Int> = emptyMap(),
-    val dailyCorrect: Map<String, Int> = emptyMap()
+    val dailyCorrect: Map<String, Int> = emptyMap(),
+    val studyLog: List<StudyLogEntry> = emptyList()
 )
 
 /** 错题本 / 收藏按题库分组后的一项 */

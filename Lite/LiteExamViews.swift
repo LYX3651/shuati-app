@@ -208,6 +208,8 @@ struct LiteExamView: View {
                     Button(action: { showSheet = true }) { Image(systemName: "square.grid.2x2") }
                 }
             }
+            .modifier(StudyFocus(clock: session.clock, index: session.index, count: session.count,
+                                 exam: true, paused: showSheet || dialog != nil || session.finished))
             .sheet(isPresented: $showSheet) {
                 LiteExamSheet(session: session) { i in
                     showSheet = false
@@ -510,7 +512,7 @@ struct LiteExamItemDetail: View {
                     }
                     .padding()
                     .sheet(isPresented: $showAI) {
-                        LiteAIView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected)
+                        LiteAIView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected, logID: item.logID)
                             .environmentObject(store)
                             .environmentObject(SettingsStore.shared)
                     }

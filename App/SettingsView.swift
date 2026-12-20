@@ -27,6 +27,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                StudyLogSettings()
                 Section {
                     NavigationLink {
                         AISettingsView()

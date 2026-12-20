@@ -111,5 +111,6 @@ struct ShuatiWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
         BanksWidget()
+        if #available(iOSApplicationExtension 16.1, *) { StudyLiveWidget() }
     }
 }

@@ -148,6 +148,7 @@ struct WrongEntry: Codable {
 }
 
 struct UserData: Codable {
+    var studyLog: [StudyLogEntry] = []
     var records: [String: AnswerRecord] = [:]
     var wrong: [String: WrongEntry] = [:]
     var favorites: [String: Date] = [:]
@@ -159,11 +160,12 @@ struct UserData: Codable {
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect
+        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect, studyLog
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        studyLog = (try? c.decodeIfPresent([StudyLogEntry].self, forKey: .studyLog)) ?? []
         records = (try? c.decodeIfPresent([String: AnswerRecord].self, forKey: .records)) ?? [:]
         wrong = (try? c.decodeIfPresent([String: WrongEntry].self, forKey: .wrong)) ?? [:]
         favorites = (try? c.decodeIfPresent([String: Date].self, forKey: .favorites)) ?? [:]

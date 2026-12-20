@@ -4,6 +4,7 @@ import Combine
 /// 一次练习会话（两个版本界面共用）
 final class QuizSession: ObservableObject, Identifiable {
     let id = UUID()
+    let clock = StudyClock()
     let title: String
     let mode: QuizMode
     let bankId: String?
@@ -56,7 +57,17 @@ final class QuizSession: ObservableObject, Identifiable {
     var currentReciting: Bool { isReciting(index) }
     /// 答案是否已显示：背题时需点「查看答案」，普通练习作答后显示
     func isRevealed(_ i: Int) -> Bool { isAnswered(i) || revealed.contains(i) }
-    func reveal() { revealed.insert(index) }
+    func reveal(record: Bool = true) {
+        guard !isRevealed(index) else { return }
+        revealed.insert(index)
+        if record { log([], correct: nil) }
+    }
+
+    private func log(_ selected: [String], correct: Bool?) {
+        store.recordStudy([StudyAction(id: clock.logID(index), ref: currentRef, question: current,
+            mode: recite ? "背题 · " + mode.title : mode.title, selected: selected,
+            correct: correct, durationMs: clock.finish(index))])
+    }
     var currentResult: Bool? { results[index] }
     var currentPending: Set<String> { pending[index] ?? [] }
     var currentUserAnswer: [String] { answers[index] ?? [] }
@@ -122,7 +133,7 @@ final class QuizSession: ObservableObject, Identifiable {
         revealed.insert(index)
         answers[index] = []
         results[index] = mastered
-        store.recordAnswer(currentRef, selected: [], correct: mastered)
+        log([], correct: mastered)
         return mastered
     }
 
@@ -131,7 +142,7 @@ final class QuizSession: ObservableObject, Identifiable {
         let correct = q.isCorrect(keys)
         answers[index] = keys
         results[index] = correct
-        store.recordAnswer(currentRef, selected: keys, correct: correct)
+        log(keys, correct: correct)
         return correct
     }
 
@@ -164,6 +175,7 @@ final class QuizSession: ObservableObject, Identifiable {
     func restart(with newRefs: [QRef]) {
         let qs = newRefs.compactMap { store.question($0) }
         guard !qs.isEmpty else { return }
+        clock.reset()
         persistsProgress = false
         pending = [:]
         results = [:]

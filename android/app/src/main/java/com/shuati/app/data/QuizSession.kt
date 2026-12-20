@@ -20,6 +20,7 @@ class QuizSession(
     var questions by mutableStateOf(refs.mapNotNull { QuizStore.question(it) })
         private set
 
+    val clock = StudyClock()
     private var persists = true
     private var _index by mutableIntStateOf(startIndex.coerceIn(0, (refs.size - 1).coerceAtLeast(0)))
 
@@ -54,7 +55,17 @@ class QuizSession(
     val currentReciting get() = isReciting(index)
     /** 答案是否已显示：背题时需点「查看答案」，普通练习作答后显示 */
     fun isRevealed(i: Int) = isAnswered(i) || revealed.containsKey(i)
-    fun reveal() { revealed[index] = true }
+    fun reveal() {
+        if (isRevealed(index)) return
+        revealed[index] = true
+        log(emptyList(), null)
+    }
+
+    private fun log(selected: List<String>, correct: Boolean?) {
+        QuizStore.recordStudy(listOf(StudyAction(clock.logID(index), currentRef, current,
+            if (recite) "背题 · " + mode.title else mode.title,
+            selected = selected, correct = correct, durationMs = clock.finish(index))))
+    }
     val currentPending: Set<String> get() = pending[index] ?: emptySet()
 
     val answeredCount get() = results.size
@@ -108,7 +119,7 @@ class QuizSession(
         revealed[index] = true
         answers[index] = emptyList()
         results[index] = mastered
-        QuizStore.recordAnswer(currentRef, emptyList(), mastered)
+        log(emptyList(), mastered)
         return mastered
     }
 
@@ -116,7 +127,7 @@ class QuizSession(
         val ok = current.isCorrect(keys)
         answers[index] = keys
         results[index] = ok
-        QuizStore.recordAnswer(currentRef, keys, ok)
+        log(keys, ok)
         return ok
     }
 
@@ -139,6 +150,7 @@ class QuizSession(
     fun restart(newRefs: List<QRef>) {
         val valid = newRefs.filter { QuizStore.question(it) != null }
         if (valid.isEmpty()) return
+        clock.reset()
         persists = false
         pending.clear(); results.clear(); answers.clear(); revealed.clear()
         refs = valid

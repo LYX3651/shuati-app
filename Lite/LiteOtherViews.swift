@@ -224,8 +224,10 @@ struct LiteAIView: View {
     private let ref: QRef?
     private let userAnswer: [String]?
     private let exam: ExamRecord?
+    private var logID: String?
 
-    init(question: Question, ref: QRef, userAnswer: [String]?) {
+    init(question: Question, ref: QRef, userAnswer: [String]?, logID: String? = nil) {
+        self.logID = logID
         self.question = question; self.ref = ref; self.userAnswer = userAnswer; self.exam = nil
     }
 
@@ -331,7 +333,7 @@ struct LiteAIView: View {
 
     private func begin() {
         if let q = question, let r = ref {
-            chat.begin(question: q, ref: r, userAnswer: userAnswer)
+            chat.begin(question: q, ref: r, userAnswer: userAnswer, logID: logID)
         } else if let e = exam {
             let current = store.exam(e.id) ?? e
             let report = ExamReport(record: current, allExams: store.exams)
@@ -380,6 +382,7 @@ struct LiteSettingsView: View {
     var body: some View {
         NavigationView {
             Form {
+                StudyLogSettings()
                 Section(header: Text("AI 讲解接口"), footer: Text("支持所有 OpenAI 兼容接口。Key 仅保存在本机。")) {
                     Picker("快速选择", selection: Binding(get: { "" }, set: { name in
                         if let p = AIPreset.all.first(where: { $0.name == name }) { settings.apply(p) }

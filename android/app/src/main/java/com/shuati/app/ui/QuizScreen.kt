@@ -111,6 +111,8 @@ fun QuizScreen(session: QuizSession) {
     var showSheet by remember { mutableStateOf(false) }
     var showSummary by remember { mutableStateOf(false) }
 
+    TrackStudyTime(session.clock, session.index, !showSheet && !showSummary)
+
     if (session.count == 0) {
         LaunchedEffect(Unit) { nav.pop() }
         return
@@ -226,7 +228,7 @@ fun QuizScreen(session: QuizSession) {
                             onRate = { ok -> session.selfRate(ok)?.let { react(it) } },
                             onAi = {
                                 Feedback.tap()
-                                nav.push(Screen.Ai(session.question(i), session.ref(i), session.answers[i]))
+                                nav.push(Screen.Ai(session.question(i), session.ref(i), session.answers[i], logID = session.clock.logID(i)))
                             }
                         )
                     }

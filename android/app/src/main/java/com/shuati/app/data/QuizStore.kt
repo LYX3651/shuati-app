@@ -317,13 +317,36 @@ object QuizStore {
 
     // region 修改
 
-    fun recordAnswer(ref: QRef, selected: List<String>, correct: Boolean) = recordAnswers(listOf(Triple(ref, selected, correct)))
-
-    /** 批量记录（考试交卷时一次写入，只触发一次重组） */
-    fun recordAnswers(list: List<Triple<QRef, List<String>, Boolean>>) {
-        if (list.isEmpty()) return
-        updateUser { u0 -> list.fold(u0) { u, (ref, selected, correct) -> applyAnswer(u, ref, selected, correct) } }
+    fun recordStudy(actions: List<StudyAction>) {
+        if (actions.isEmpty()) return
+        updateUser { original ->
+            val ids = actions.map { it.id }.toSet()
+            val (previous, retained) = original.studyLog.partition { it.id in ids }
+            var u = original
+            val entries = actions.map { a ->
+                a.correct?.let { u = applyAnswer(u, a.ref, a.selected, it) }
+                val ai = previous.firstOrNull { it.id == a.id && it.key == a.ref.key }?.ai.orEmpty()
+                a.entry(bank(a.ref.bankId)?.title ?: a.ref.bankId, u.records[a.ref.key], ai)
+            }
+            u.copy(studyLog = (retained + entries).takeLast(StudyLogEntry.LIMIT))
+        }
     }
+
+    fun recordAI(kind: String, ref: QRef, logID: String) {
+        val q = question(ref) ?: return
+        val event = StudyAI(System.currentTimeMillis(), kind)
+        updateUser { u ->
+            val entries = u.studyLog.toMutableList()
+            val index = entries.indexOfLast { it.id == logID && it.key == ref.key }
+            val row = if (index >= 0) entries.removeAt(index)
+            else StudyAction(logID, ref, q, "单题讲解", ungraded = "ai")
+                .entry(bank(ref.bankId)?.title ?: ref.bankId, u.records[ref.key], emptyList())
+            entries.add(row.copy(ai = row.ai + event))
+            u.copy(studyLog = entries.takeLast(StudyLogEntry.LIMIT))
+        }
+    }
+
+    fun clearStudyLog() = updateUser { it.copy(studyLog = emptyList()) }
 
     private fun applyAnswer(u: UserData, ref: QRef, selected: List<String>, correct: Boolean): UserData {
         val now = System.currentTimeMillis()
@@ -374,12 +397,13 @@ object QuizStore {
 
     fun resetProgress(bankId: String) = updateUser { u ->
         sequenceOverrides.remove(bankId)
-        u.copy(records = u.records.filterKeys { QRef.fromKey(it)?.bankId != bankId }, sequence = u.sequence - bankId)
+        u.copy(studyLog = u.studyLog.filterNot { QRef.fromKey(it.key)?.bankId == bankId },
+            records = u.records.filterKeys { QRef.fromKey(it)?.bankId != bankId }, sequence = u.sequence - bankId)
     }
 
     fun resetAllRecords() = updateUser {
         sequenceOverrides.clear()
-        it.copy(records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
+        it.copy(studyLog = emptyList(), records = emptyMap(), sequence = emptyMap(), daily = emptyMap(), dailyCorrect = emptyMap()) }
 
     fun setSequenceIndex(i: Int, bankId: String) {
         if (sequenceIndex(bankId) == i) return
@@ -397,6 +421,7 @@ object QuizStore {
         val keep: (String) -> Boolean = { QRef.fromKey(it)?.bankId != id }
         updateUser { u ->
             u.copy(
+                studyLog = u.studyLog.filter { keep(it.key) },
                 records = u.records.filterKeys(keep), wrong = u.wrong.filterKeys(keep),
                 favorites = u.favorites.filterKeys(keep), aiCache = u.aiCache.filterKeys(keep),
                 sequence = u.sequence - id

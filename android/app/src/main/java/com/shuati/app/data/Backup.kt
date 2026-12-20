@@ -155,7 +155,7 @@ object BackupCodec {
             banks += BackupBank(b, dir)
         }
         if (banks.size != manifest.bankCount) throw BackupException("备份文件不完整或已损坏（题库数量不符）")
-        return BackupContent(manifest, settings, user, exams, banks, locked)
+        return BackupContent(manifest, settings, user.copy(studyLog = user.studyLog.takeLast(StudyLogEntry.LIMIT)), exams, banks, locked)
     }
 
     /** 写好新的题库目录后整体替换旧目录；中途失败会还原旧数据 */

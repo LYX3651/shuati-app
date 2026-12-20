@@ -77,6 +77,8 @@ struct QuizView: View {
             }
         }
         .background(AuroraBackground(speed: 0.25))
+        .modifier(StudyFocus(clock: session.clock, index: session.index, count: session.count,
+                             exam: false, paused: showSheet || showAI || showSummary))
         .sheet(isPresented: $showSheet) {
             AnswerSheetView(session: session) { i in
                 showSheet = false
@@ -87,7 +89,7 @@ struct QuizView: View {
         .sheet(isPresented: $showAI) {
             AIExplainView(question: session.current,
                           ref: session.currentRef,
-                          userAnswer: session.answers[session.index])
+                          userAnswer: session.answers[session.index], logID: session.clock.logID(session.index))
         }
     }
 

@@ -40,6 +40,8 @@ struct LiteQuizView: View {
                     }
                 }
             }
+            .modifier(StudyFocus(clock: session.clock, index: session.index, count: session.count,
+                                 exam: false, paused: showSheet || showAI || showSummary))
             .sheet(isPresented: $showSheet) {
                 LiteAnswerSheet(session: session) { i in
                     showSheet = false
@@ -48,7 +50,7 @@ struct LiteQuizView: View {
             }
             .background(
                 EmptyView().sheet(isPresented: $showAI) {
-                    LiteAIView(question: session.current, ref: session.currentRef, userAnswer: session.answers[session.index])
+                    LiteAIView(question: session.current, ref: session.currentRef, userAnswer: session.answers[session.index], logID: session.clock.logID(session.index))
                         .environmentObject(settings)
                         .environmentObject(store)
                 }

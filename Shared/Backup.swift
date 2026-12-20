@@ -109,6 +109,7 @@ enum BackupCodec {
 
     /// 严格解析：任何一部分格式不对都报错，避免恢复出残缺数据
     private struct StrictUser: Decodable {
+        var studyLog: [StudyLogEntry]?
         var records: [String: AnswerRecord]?
         var wrong: [String: WrongEntry]?
         var favorites: [String: Date]?
@@ -208,6 +209,7 @@ enum BackupCodec {
         let raw = try load(StrictUser.self, "userdata.json", "学习记录")
         let exams = try load([ExamRecord].self, "exams.json", "考试记录")
         var user = UserData()
+        user.studyLog = Array((raw.studyLog ?? []).suffix(StudyLogEntry.limit))
         user.records = raw.records ?? [:]
         user.wrong = raw.wrong ?? [:]
         user.favorites = raw.favorites ?? [:]

@@ -37,6 +37,7 @@ struct ExamItem: Codable, Hashable {
     var seconds: Double
     /// 考试中展示的选项顺序（原始 key），用于回看
     var order: [String]
+    var logID: String? = nil
 
     var ref: QRef? { QRef(key: key) }
     var answered: Bool { !selected.isEmpty }
@@ -196,12 +197,12 @@ final class ExamSession: ObservableObject, Identifiable {
     let startDate = Date()
     let deadline: Date
 
-    @Published var index = 0 { didSet { if oldValue != index { switchQuestion(from: oldValue) } } }
+    @Published var index = 0
     @Published private(set) var answers: [Int: Set<String>] = [:]
     @Published private(set) var record: ExamRecord?
 
-    private var spent: [Int: Double] = [:]
-    private var enteredAt = Date()
+    let clock = StudyClock()
+    private var choices: [Int: (at: Int64, ms: Int64)] = [:]
 
     var count: Int { questions.count }
     var current: ExamQuestion { questions[index] }
@@ -275,6 +276,7 @@ final class ExamSession: ObservableObject, Identifiable {
     @discardableResult
     func tap(_ key: String) -> Bool {
         guard !finished else { return false }
+        choices[index] = (StudyLogEntry.now, clock.elapsed(index))
         var s = answers[index] ?? []
         if current.question.type == .multiple {
             if s.contains(key) { s.remove(key) } else { s.insert(key) }
@@ -290,32 +292,29 @@ final class ExamSession: ObservableObject, Identifiable {
         index = i
     }
 
-    private func switchQuestion(from old: Int) {
-        let now = Date()
-        spent[old, default: 0] += now.timeIntervalSince(enteredAt)
-        enteredAt = now
-    }
-
     /// 交卷：评分、写入做题记录与错题本、保存考试记录
     @discardableResult
     func submit(store: QuizStore, timedOut: Bool = false) -> ExamRecord {
         if let r = record { return r }
         let now = Date()
-        spent[index, default: 0] += now.timeIntervalSince(enteredAt)
-        enteredAt = now
         var items: [ExamItem] = []
-        var results: [(QRef, [String], Bool)] = []
+        var results: [StudyAction] = []
         for (i, eq) in questions.enumerated() {
             let sel = Array(answers[i] ?? []).sorted()
             let orig = eq.originalKeys(sel)
             let ok = !sel.isEmpty && Set(sel) == Set(eq.question.answer)
             let chapter = eq.question.chapter?.trimmingCharacters(in: .whitespaces) ?? ""
+            let choice = sel.isEmpty ? nil : choices[i]
+            let duration = choice?.ms ?? clock.elapsed(i)
+            let logID = clock.logID(i)
             items.append(ExamItem(key: eq.ref.key, chapter: chapter.isEmpty ? "未分类" : chapter, type: eq.question.type.rawValue,
-                                  selected: orig, correct: ok, seconds: spent[i] ?? 0,
-                                  order: eq.question.options.map { eq.keyMap[$0.key] ?? $0.key }))
-            if !sel.isEmpty { results.append((eq.ref, orig, ok)) }
+                                  selected: orig, correct: ok, seconds: Double(duration) / 1000,
+                                  order: eq.question.options.map { eq.keyMap[$0.key] ?? $0.key }, logID: logID))
+            results.append(StudyAction(id: logID, ref: eq.ref, question: eq.question, mode: "模拟考试",
+                selected: orig, displayed: sel, correct: sel.isEmpty ? nil : ok,
+                at: choice?.at ?? StudyLogEntry.now, durationMs: duration, ungraded: "skip"))
         }
-        store.recordAnswers(results)
+        store.recordStudy(results)
         let r = ExamRecord(date: startDate, title: title, bankId: config.bankId, limitSeconds: config.minutes * 60,
                            usedSeconds: min(now.timeIntervalSince(startDate), Double(config.minutes * 60)),
                            timedOut: timedOut, items: items)

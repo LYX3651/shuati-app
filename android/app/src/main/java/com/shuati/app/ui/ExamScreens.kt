@@ -335,6 +335,8 @@ fun ExamRunScreen(session: ExamSession) {
     var confirmSubmit by remember { mutableStateOf(false) }
     var confirmQuit by remember { mutableStateOf(false) }
 
+    TrackStudyTime(session.clock, session.index, !showSheet && !confirmSubmit && !confirmQuit && !session.finished)
+
     fun submit(timedOut: Boolean) {
         if (session.finished) return
         val r = session.submit(timedOut)
@@ -824,7 +826,7 @@ fun ExamItemDetailScreen(examId: String, index: Int) {
                 }
             }
             GlassButton("AI 讲解这道题", Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth(), prominent = true, color = C.Violet) {
-                Feedback.tap(); nav.push(Screen.Ai(q, ref, item.selected.ifEmpty { null }))
+                Feedback.tap(); nav.push(Screen.Ai(q, ref, item.selected.ifEmpty { null }, logID = item.logID))
             }
         }
     }

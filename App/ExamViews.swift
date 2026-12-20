@@ -301,6 +301,8 @@ struct ExamView: View {
         }
         .background(AuroraBackground(speed: 0.2))
         .task { await watchClock() }
+        .modifier(StudyFocus(clock: session.clock, index: session.index, count: session.count,
+                             exam: true, paused: showSheet || confirmSubmit || confirmQuit || session.finished))
         .sheet(isPresented: $showSheet) {
             ExamAnswerSheet(session: session, onPick: { i in
                 showSheet = false
@@ -952,7 +954,7 @@ struct ExamItemDetailView: View {
                     }
                     .padding()
                     .sheet(isPresented: $showAI) {
-                        AIExplainView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected)
+                        AIExplainView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected, logID: item.logID)
                     }
                 } else {
                     ContentUnavailableView("题目已删除", systemImage: "doc.questionmark")

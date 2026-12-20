@@ -78,7 +78,7 @@ jobs:
             cat "$D/Documents/demo.txt"; echo
             grep -q "done widget=2 wrong=3" "$D/Documents/demo.txt"
             cp "$D/Documents/out.zip" shots/backup-$NAME.zip
-            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets"; else LIST="home fill essay wrong settings"; fi
+            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog"; else LIST="home fill essay wrong settings studylog"; fi
             for S in $LIST; do
               xcrun simctl terminate "$UDID" $ID || true
               SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$UDID" $ID

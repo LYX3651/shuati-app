@@ -16,6 +16,8 @@ struct DemoRoot: View {
             LiteQuizView(session: s)
         } else if name == "wrong" {
             LiteListView(isWrong: true)
+        } else if name == "studylog" {
+            NavigationView { StudyLogView() }.navigationViewStyle(StackNavigationViewStyle())
         } else if name == "settings" {
             LiteSettingsView()
         } else {

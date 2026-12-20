@@ -45,7 +45,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.shuati.app.data.StudyTime.resume()
+    }
+
     override fun onPause() {
+        com.shuati.app.data.StudyTime.pause()
         super.onPause()
         QuizStore.flushSave()
     }

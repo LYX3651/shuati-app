@@ -75,12 +75,13 @@ sealed class Screen(val key: String) {
     class Quiz(val session: QuizSession) : Screen("quiz/${System.nanoTime()}")
     data class BankList(val id: String, val wrong: Boolean) : Screen("list/$wrong/$id")
     data class Detail(val ref: QRef, val wrong: Boolean) : Screen("detail/${ref.key}")
-    class Ai(val question: Question?, val ref: QRef?, val answer: List<String>?, val examId: String? = null) : Screen("ai/${System.nanoTime()}")
+    class Ai(val question: Question?, val ref: QRef?, val answer: List<String>?, val examId: String? = null, val logID: String? = null) : Screen("ai/${System.nanoTime()}")
     class ExamRun(val session: ExamSession) : Screen("exam/${System.nanoTime()}")
     data class ExamReportScreen(val id: String, val fresh: Boolean = false) : Screen("examReport/$id")
     data class ExamItemScreen(val examId: String, val index: Int) : Screen("examItem/$examId/$index")
     data object AiSettings : Screen("aiSettings")
     data object Format : Screen("format")
+    data object StudyLog : Screen("study-log")
 }
 
 class Navigator {
@@ -155,10 +156,11 @@ fun AppRoot() {
                         is Screen.Quiz -> QuizScreen(screen.session)
                         is Screen.BankList -> BankQuestionListScreen(screen.id, screen.wrong)
                         is Screen.Detail -> DetailScreen(screen.ref, screen.wrong)
-                        is Screen.Ai -> AiScreen(screen.question, screen.ref, screen.answer, screen.examId)
+                        is Screen.Ai -> AiScreen(screen.question, screen.ref, screen.answer, screen.examId, screen.logID)
                         is Screen.ExamRun -> ExamRunScreen(screen.session)
                         is Screen.ExamReportScreen -> ExamReportScreenView(screen.id, screen.fresh)
                         is Screen.ExamItemScreen -> ExamItemDetailScreen(screen.examId, screen.index)
+                        Screen.StudyLog -> StudyLogScreen()
                         Screen.AiSettings -> AiSettingsScreen()
                         Screen.Format -> FormatScreen()
                     }

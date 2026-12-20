@@ -263,6 +263,7 @@ final class AIChatModel: ObservableObject {
 
     private var task: AIStreamTask?
     private var ref: QRef?
+    private var studyID = UUID().uuidString
     /// 非题目讲解（如考试分析）的结果缓存回调
     private var onCache: ((String?) -> Void)?
     private var runToken = UUID()
@@ -274,16 +275,19 @@ final class AIChatModel: ObservableObject {
     var visibleMessages: [ChatMessage] { messages.filter { !$0.hidden && $0.role != "system" } }
 
     /// 打开讲解：有缓存直接展示，否则请求
-    func begin(question: Question, ref: QRef, userAnswer: [String]?) {
+    func begin(question: Question, ref: QRef, userAnswer: [String]?, logID: String? = nil) {
         guard messages.isEmpty else { return }
         self.ref = ref
+        if let logID { studyID = logID }
         messages = [
             ChatMessage(role: "system", content: settings.aiSystemPrompt, hidden: true),
             ChatMessage(role: "user", content: AIChatModel.prompt(for: question, userAnswer: userAnswer), hidden: true)
         ]
         if let cached = store.cachedAI(ref), !cached.isEmpty {
+            store.recordAI("cache", ref: ref, logID: studyID)
             messages.append(ChatMessage(role: "assistant", content: cached))
         } else {
+            store.recordAI("ask", ref: ref, logID: studyID)
             run()
         }
     }
@@ -306,6 +310,7 @@ final class AIChatModel: ObservableObject {
 
     func regenerate() {
         guard !isStreaming else { return }
+        if let ref { store.recordAI("retry", ref: ref, logID: studyID) }
         // 保留系统提示和第一条题目消息
         messages = Array(messages.prefix(2))
         if let r = ref { store.setCachedAI(nil, for: r) } else { onCache?(nil) }
@@ -315,6 +320,7 @@ final class AIChatModel: ObservableObject {
     func ask(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !isStreaming else { return }
+        if let ref { store.recordAI("follow", ref: ref, logID: studyID) }
         messages.append(ChatMessage(role: "user", content: t))
         run()
     }

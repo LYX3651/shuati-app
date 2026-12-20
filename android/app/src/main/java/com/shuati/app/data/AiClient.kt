@@ -210,13 +210,15 @@ object AiClient {
 class AiChat private constructor(
     private val firstPrompt: () -> String,
     private val loadCache: () -> String?,
-    private val saveCache: (String?) -> Unit
+    private val saveCache: (String?) -> Unit,
+    private val questionRef: QRef? = null,
+    private val logID: String = java.util.UUID.randomUUID().toString()
 ) {
     /** 题目讲解 */
-    constructor(question: Question, ref: QRef, userAnswer: List<String>?) : this(
+    constructor(question: Question, ref: QRef, userAnswer: List<String>?, logID: String? = null) : this(
         { AiClient.prompt(question, userAnswer) },
         { QuizStore.cachedAI(ref) },
-        { QuizStore.setCachedAI(it, ref) }
+        { QuizStore.setCachedAI(it, ref) }, ref, logID ?: java.util.UUID.randomUUID().toString()
     )
 
     companion object {
@@ -257,6 +259,7 @@ class AiChat private constructor(
         messages += ChatMessage("system", Settings.aiPrompt, hidden = true)
         messages += ChatMessage("user", firstPrompt(), hidden = true)
         val cached = loadCache()
+        questionRef?.let { QuizStore.recordAI(if (cached.isNullOrEmpty()) "ask" else "cache", it, logID) }
         if (!cached.isNullOrEmpty()) messages += ChatMessage("assistant", cached) else run()
     }
 
@@ -264,12 +267,16 @@ class AiChat private constructor(
         if (streaming) return
         while (messages.size > 2) messages.removeAt(messages.size - 1)
         saveCache(null)
-        if (messages.isEmpty()) begin() else run()
+        if (messages.isEmpty()) begin() else {
+            questionRef?.let { QuizStore.recordAI("retry", it, logID) }
+            run()
+        }
     }
 
     fun ask(text: String) {
         val t = text.trim()
         if (t.isEmpty() || streaming) return
+        questionRef?.let { QuizStore.recordAI("follow", it, logID) }
         messages += ChatMessage("user", t)
         run()
     }

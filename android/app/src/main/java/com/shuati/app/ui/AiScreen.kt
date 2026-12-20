@@ -80,9 +80,9 @@ import com.shuati.app.data.QuestionType
 import com.shuati.app.data.Settings
 
 @Composable
-fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: String? = null) {
+fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: String? = null, logID: String? = null) {
     val nav = LocalNav.current
-    val chat = remember { if (examId != null) AiChat.forExam(examId) else AiChat(question!!, ref!!, answer) }
+    val chat = remember { if (examId != null) AiChat.forExam(examId) else AiChat(question!!, ref!!, answer, logID) }
     val clipboard = LocalClipboardManager.current
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()

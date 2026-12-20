@@ -19,8 +19,9 @@ struct ShuatiApp: App {
             root
                 .environmentObject(store)
                 .environmentObject(settings)
+                .modifier(StudyPresence(today: store.todayCount))
                 .onOpenURL { url in
-                    store.importFiles([url])
+                    if url.isFileURL { store.importFiles([url]) }
                 }
         }
     }

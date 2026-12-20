@@ -24,6 +24,9 @@ class BackupTest {
         })
     )
     private val user = UserData(
+        studyLog = listOf(StudyLogEntry("test-event", "law-2026::1", "民法题库", "单选题干", "顺序练习",
+            1_765_100_000_789, 12_300, "A. 甲", "B. 乙", "wrong", 3, 1,
+            listOf(StudyAI(1_765_100_024_789, "ask"), StudyAI(1_765_100_040_789, "follow")))),
         records = mapOf("law-2026::1" to AnswerRecord(listOf("A"), false, 1_765_100_000_789, 3, 1), "edu::1" to AnswerRecord(listOf("A"), true, 1_765_100_000_001, 1, 1)),
         wrong = mapOf("law-2026::1" to WrongEntry(2, 1, 1_765_100_000_789, listOf("A")), "law-2026::4" to WrongEntry(1, 0, 1_765_100_000_555), "edu::2" to WrongEntry(1, 0, 1_765_100_000_333, listOf("C"))),
         favorites = mapOf("law-2026::5" to 1_765_100_000_111, "edu::3" to 1_765_100_000_222),
@@ -138,6 +141,42 @@ class BackupTest {
         assertEquals("legacy-test", BackupCodec.read(dir).settings?.aiKey)
         File(dir, "settings.enc").writeBytes(ByteArray(50))
         assertThrows(BackupCodec.BackupException::class.java) { BackupCodec.read(dir) }
+    }
+
+    @Test
+    fun activeTimeAndAttemptIdentity() {
+        var ms = 0L
+        val timer = StudyClock { ms }
+        timer.show(2, true)
+        val id = timer.logID(2)
+        ms += 500
+        timer.show(2, false)
+        ms += 9_000
+        timer.show(0, true)
+        ms += 700
+        timer.show(2, true)
+        ms += 300
+        assertEquals(800L, timer.finish(2))
+        ms += 100
+        assertEquals(800L, timer.finish(2))
+        assertEquals(700L, timer.elapsed(0))
+        timer.reset()
+        assertNotEquals(id, timer.logID(2))
+        assertEquals(0L, timer.elapsed(2))
+    }
+
+    @Test
+    fun answerHistoryUsesDisplayedOptionsAndDistinguishesCache() {
+        val q = banks.first().questions.first()
+        val action = StudyAction("test", QRef("law-2026", "1"), q, "模拟考试",
+            selected = listOf("D"), displayed = listOf("A"), correct = false, durationMs = 1430)
+        val row = action.entry("民法题库", user.records["law-2026::1"], listOf(StudyAI(100, "cache")))
+        assertEquals(2, row.attempts - row.correctCount)
+        assertEquals("wrong", row.result)
+        assertEquals("A. 甲", row.choice)
+        assertEquals("B. 乙", row.expected)
+        assertFalse(row.asked)
+        assertTrue(row.copy(ai = row.ai + StudyAI(200, "follow")).asked)
     }
 
     @Test

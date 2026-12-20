@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -178,6 +179,9 @@ fun SettingsScreen() {
                 SettingRow(Icons.Rounded.AutoAwesome, C.Violet, "AI 讲解接口", if (Settings.aiConfigured) Settings.aiModel else "未配置", onClick = { Feedback.tap(); nav.push(Screen.AiSettings) }) {
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
                 }
+            }
+            Section("学习记录") {
+                SettingRow(Icons.Rounded.History, C.Violet, "使用日志", onClick = { nav.push(Screen.StudyLog) })
             }
             Section("练习") {
                 SettingRow(Icons.Rounded.VolumeUp, C.Pink, "答题音效") {

@@ -332,16 +332,45 @@ final class QuizStore: ObservableObject {
 
     // MARK: - 修改
 
-    func recordAnswer(_ ref: QRef, selected: [String], correct: Bool) {
-        recordAnswers([(ref, selected, correct)])
+    /// One commit for a complete exam. Ungraded actions never alter accuracy or the wrong book.
+    func recordStudy(_ actions: [StudyAction]) {
+        guard !actions.isEmpty else { return }
+        var u = user
+        let ids = Set(actions.map { $0.id })
+        let previous = u.studyLog.filter { ids.contains($0.id) }
+        if !previous.isEmpty { u.studyLog.removeAll { ids.contains($0.id) } }
+        for action in actions {
+            if let correct = action.correct {
+                apply(&u, ref: action.ref, selected: action.selected, correct: correct)
+            }
+            let ai = previous.first(where: { $0.id == action.id && $0.key == action.ref.key })?.ai ?? []
+            u.studyLog.append(action.entry(bank: bank(action.ref.bankId)?.title ?? action.ref.bankId,
+                                          record: u.records[action.ref.key], ai: ai))
+        }
+        if u.studyLog.count > StudyLogEntry.limit { u.studyLog.removeFirst(u.studyLog.count - StudyLogEntry.limit) }
+        user = u
+        saveUser()
     }
 
-    /// 批量记录（考试交卷时一次性写入，只触发一次界面刷新）
-    func recordAnswers(_ list: [(QRef, [String], Bool)]) {
-        guard !list.isEmpty else { return }
+    func recordAI(_ kind: String, ref: QRef, logID: String) {
         var u = user
-        for (ref, selected, correct) in list { apply(&u, ref: ref, selected: selected, correct: correct) }
+        let event = StudyAI(at: StudyLogEntry.now, kind: kind)
+        if let index = u.studyLog.lastIndex(where: { $0.id == logID && $0.key == ref.key }) {
+            var entry = u.studyLog.remove(at: index)
+            entry.ai.append(event)
+            u.studyLog.append(entry)
+        } else if let q = question(ref) {
+            let action = StudyAction(id: logID, ref: ref, question: q, mode: "单题讲解", ungraded: "ai")
+            u.studyLog.append(action.entry(bank: bank(ref.bankId)?.title ?? ref.bankId,
+                                          record: u.records[ref.key], ai: [event]))
+            if u.studyLog.count > StudyLogEntry.limit { u.studyLog.removeFirst() }
+        } else { return }
         user = u
+        saveUser()
+    }
+
+    func clearStudyLog() {
+        user.studyLog = []
         saveUser()
     }
 
@@ -423,6 +452,7 @@ final class QuizStore: ObservableObject {
 
     func resetProgress(bankId: String) {
         var u = user
+        u.studyLog.removeAll { QRef(key: $0.key)?.bankId == bankId }
         u.records = u.records.filter { QRef(key: $0.key)?.bankId != bankId }
         u.sequence[bankId] = nil
         QuizStore.sequenceOverrides[bankId] = nil
@@ -432,6 +462,7 @@ final class QuizStore: ObservableObject {
 
     func resetAllRecords() {
         var u = user
+        u.studyLog = []
         u.records = [:]
         u.sequence = [:]
         QuizStore.sequenceOverrides = [:]
@@ -463,6 +494,7 @@ final class QuizStore: ObservableObject {
         try? fm.removeItem(at: banksURL.appendingPathComponent(id, isDirectory: true))
         var u = user
         let keep: (String) -> Bool = { QRef(key: $0)?.bankId != id }
+        u.studyLog.removeAll { !keep($0.key) }
         u.records = u.records.filter { keep($0.key) }
         u.wrong = u.wrong.filter { keep($0.key) }
         u.favorites = u.favorites.filter { keep($0.key) }

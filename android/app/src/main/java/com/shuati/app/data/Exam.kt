@@ -34,7 +34,8 @@ data class ExamItem(
     val selected: List<String>,
     val correct: Boolean,
     val seconds: Double,
-    val order: List<String> = emptyList()
+    val order: List<String> = emptyList(),
+    val logID: String? = null
 ) {
     val ref: QRef? get() = QRef.fromKey(key)
     val answered: Boolean get() = selected.isNotEmpty()
@@ -166,16 +167,13 @@ class ExamSession private constructor(val title: String, val config: ExamConfig,
     var record by mutableStateOf<ExamRecord?>(null)
         private set
 
-    private val spent = HashMap<Int, Double>()
-    private var enteredAt = System.currentTimeMillis()
+    val clock = StudyClock()
+    private val choices = mutableMapOf<Int, Pair<Long, Long>>()
 
     var index: Int
         get() = _index
         set(v) {
             if (v == _index || v !in questions.indices) return
-            val now = System.currentTimeMillis()
-            spent[_index] = (spent[_index] ?: 0.0) + (now - enteredAt) / 1000.0
-            enteredAt = now
             _index = v
         }
 
@@ -194,6 +192,7 @@ class ExamSession private constructor(val title: String, val config: ExamConfig,
     /** 返回 true 表示单选/判断已作答，可自动跳题 */
     fun tap(key: String): Boolean {
         if (finished) return false
+        choices[index] = System.currentTimeMillis() to clock.elapsed(index)
         if (current.question.type == QuestionType.multiple) {
             val s = selected(index).toMutableSet()
             if (!s.add(key)) s.remove(key)
@@ -207,25 +206,28 @@ class ExamSession private constructor(val title: String, val config: ExamConfig,
     fun submit(timedOut: Boolean = false): ExamRecord {
         record?.let { return it }
         val now = System.currentTimeMillis()
-        spent[_index] = (spent[_index] ?: 0.0) + (now - enteredAt) / 1000.0
-        enteredAt = now
-        val results = mutableListOf<Triple<QRef, List<String>, Boolean>>()
+        val results = mutableListOf<StudyAction>()
         val items = questions.mapIndexed { i, eq ->
             val sel = selected(i).sorted()
             val orig = eq.originalKeys(sel)
             val ok = sel.isNotEmpty() && sel.toSet() == eq.question.answer.toSet()
-            if (sel.isNotEmpty()) results += Triple(eq.ref, orig, ok)
+            val choice = choices[i]?.takeIf { sel.isNotEmpty() }
+            val duration = choice?.second ?: clock.elapsed(i)
+            val logID = clock.logID(i)
+            results += StudyAction(logID, eq.ref, eq.question, "模拟考试", selected = orig, displayed = sel,
+                correct = if (sel.isEmpty()) null else ok, at = choice?.first ?: now,
+                durationMs = duration, ungraded = "skip")
             ExamItem(
                 key = eq.ref.key,
                 chapter = eq.question.chapter?.trim().takeUnless { it.isNullOrEmpty() } ?: "未分类",
                 type = eq.question.type,
                 selected = orig,
                 correct = ok,
-                seconds = spent[i] ?: 0.0,
+                seconds = duration / 1000.0, logID = logID,
                 order = eq.question.options.map { eq.keyMap[it.key] ?: it.key }
             )
         }
-        QuizStore.recordAnswers(results)
+        QuizStore.recordStudy(results)
         val r = ExamRecord(
             date = startTime, title = title, bankId = config.bankId, limitSeconds = config.minutes * 60,
             usedSeconds = minOf((now - startTime) / 1000.0, config.minutes * 60.0), timedOut = timedOut, items = items

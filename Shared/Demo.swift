@@ -18,7 +18,7 @@ enum Demo {
               let i = bank.questions.firstIndex(where: { $0.type == type }) else { return nil }
         let s = QuizSession(store: store, title: bank.title, mode: .custom, bankId: bank.id,
                             refs: store.refs(for: bank.id), startIndex: i, recite: recite)
-        if reveal { s.reveal() }
+        if reveal { s.reveal(record: false) }
         return s
     }
 
@@ -34,6 +34,19 @@ enum Demo {
                 store.confirmRestore()
             }
             poll("restored", until: { store.importNotice?.title == "恢复完成" }) {
+                var ms: Int64 = 0
+                let timer = StudyClock { ms }
+                timer.show(1, active: true)
+                ms += 500
+                timer.show(1, active: false)
+                ms += 10_000
+                timer.show(1, active: true)
+                ms += 300
+                guard timer.finish(1) == 800,
+                      let row = store.user.studyLog.first,
+                      row.attempts - row.correctCount == 2, row.durationMs == 12_300, row.asked,
+                      row.ai.map({ $0.kind }) == ["ask", "follow"]
+                else { log("failed study history"); return }
                 guard let id = store.banks.first(where: { !store.wrongRefs(bankId: $0.id).isEmpty })?.id,
                       let session = store.makeSession(bankId: id, mode: .randomWrong, recite: true),
                       session.recite, session.index == 0,
