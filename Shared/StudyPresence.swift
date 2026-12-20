@@ -41,7 +41,8 @@ private final class LiveStudy {
         guard enabled, active, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let snapshot = state
         if let activity = Activity<StudyAttributes>.activities.first(where: {
-            $0.activityState == .active || $0.activityState == .stale
+            // .stale was added in iOS 16.2; 16.1 still supports active sessions.
+            $0.activityState != .dismissed && $0.activityState != .ended
         }) {
             requested = true
             lastUpdate?.cancel()
