@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var store: QuizStore
     @State private var showFormatHelp = false
+    @State private var showShare = false
 
     var body: some View {
         NavigationStack {
@@ -60,6 +61,13 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        showShare = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
                         FilePicker.pick()
                     } label: {
                         Image(systemName: "square.and.arrow.down")
@@ -75,6 +83,9 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showFormatHelp) {
                 FormatHelpView()
+            }
+            .sheet(isPresented: $showShare) {
+                ShareCardView().environmentObject(store)
             }
         }
     }

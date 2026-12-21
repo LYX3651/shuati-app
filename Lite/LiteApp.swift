@@ -107,6 +107,7 @@ struct LiteRestoreCard: View {
 
 struct LiteHomeView: View {
     @EnvironmentObject private var store: QuizStore
+    @State private var showShare = false
 
     private func formatDuration(_ minutes: Int) -> String {
         if minutes < 60 {
@@ -161,7 +162,13 @@ struct LiteHomeView: View {
             }
             .listStyle(InsetGroupedListStyle())
             .navigationTitle("刷题")
+            .sheet(isPresented: $showShare) { ShareCardView().environmentObject(store) }
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: { showShare = true }) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { FilePicker.pick() }) {
                         Image(systemName: "square.and.arrow.down")

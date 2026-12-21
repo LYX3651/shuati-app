@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +126,7 @@ fun HomeScreen() {
     val banks = QuizStore.banks
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("刷题") {
+            CircleGlassButton(Icons.Rounded.Share) { Feedback.tap(); nav.push(Screen.Share) }
             CircleGlassButton(Icons.Rounded.HelpOutline) { Feedback.tap(); nav.push(Screen.Format) }
             CircleGlassButton(Icons.Rounded.Download) { Feedback.tap(); doImport() }
         }
