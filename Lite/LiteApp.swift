@@ -108,6 +108,15 @@ struct LiteRestoreCard: View {
 struct LiteHomeView: View {
     @EnvironmentObject private var store: QuizStore
 
+    private func formatDuration(_ minutes: Int) -> String {
+        if minutes < 60 {
+            return "\(minutes)分"
+        } else {
+            let hours = Double(minutes) / 60.0
+            return String(format: "%.1fh", hours)
+        }
+    }
+
     var body: some View {
         NavigationView {
             List {
@@ -117,6 +126,11 @@ struct LiteHomeView: View {
                         LiteStat(value: "\(Int(store.overallAccuracy * 100))%", label: "正确率")
                         LiteStat(value: "\(store.streakDays)", label: "连续天数")
                         LiteStat(value: "\(store.wrongCount)", label: "错题")
+                    }
+                    .padding(.vertical, 6)
+                    HStack {
+                        LiteStat(value: formatDuration(store.todayStudyMinutes), label: "今日时长")
+                        LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
                     }
                     .padding(.vertical, 6)
                 }

@@ -287,6 +287,8 @@ object QuizStore {
         }
 
     val todayCount get() = user.daily[dayKey(System.currentTimeMillis())] ?: 0
+    val todayStudyMinutes get() = user.dailyStudyMinutes[dayKey(System.currentTimeMillis())] ?: 0
+    val totalStudyMinutes get() = user.totalStudyMinutes
 
     val streakDays: Int
         get() {
@@ -323,6 +325,18 @@ object QuizStore {
             val ids = actions.map { it.id }.toSet()
             val (previous, retained) = original.studyLog.partition { it.id in ids }
             var u = original
+
+            // 累积做题时长
+            val totalMs = actions.sumOf { it.durationMs }
+            val minutes = (totalMs / 60000).toInt().coerceAtLeast(0)
+            if (minutes > 0) {
+                val day = dayKey(System.currentTimeMillis())
+                u = u.copy(
+                    dailyStudyMinutes = u.dailyStudyMinutes + (day to (u.dailyStudyMinutes[day] ?: 0) + minutes),
+                    totalStudyMinutes = u.totalStudyMinutes + minutes
+                )
+            }
+
             val entries = actions.map { a ->
                 a.correct?.let { u = applyAnswer(u, a.ref, a.selected, it) }
                 val ai = previous.firstOrNull { it.id == a.id && it.key == a.ref.key }?.ai.orEmpty()

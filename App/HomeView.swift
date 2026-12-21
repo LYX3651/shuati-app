@@ -121,6 +121,11 @@ struct DashboardCard: View {
                 StatPill(value: store.wrongCount, label: "错题", icon: "xmark.circle.fill", color: Theme.wrong)
                 StatPill(value: store.favoriteCount, label: "收藏", icon: "star.fill", color: Theme.gold)
             }
+
+            HStack(spacing: 10) {
+                DurationPill(hours: Double(store.todayStudyMinutes) / 60.0, label: "今日时长", color: Theme.accent)
+                DurationPill(hours: Double(store.totalStudyMinutes) / 60.0, label: "总计时长", color: Theme.accent.opacity(0.8))
+            }
         }
         .padding(18)
         .glassCard(30)
@@ -178,6 +183,36 @@ struct StatPill: View {
         .padding(.vertical, 10)
         .glassCard(18, tint: color.opacity(0.12))
         .animation(.spring, value: value)
+    }
+}
+
+struct DurationPill: View {
+    let hours: Double
+    let label: String
+    let color: Color
+
+    private var display: String {
+        if hours < 1 {
+            return String(format: "%.0f分", hours * 60)
+        } else {
+            return String(format: "%.1fh", hours)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: "clock.fill").font(.caption).foregroundStyle(color)
+                Text(display)
+                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .contentTransition(.numericText())
+            }
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .glassCard(18, tint: color.opacity(0.12))
+        .animation(.spring, value: hours)
     }
 }
 

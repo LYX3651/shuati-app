@@ -188,6 +188,11 @@ private fun Dashboard(modifier: Modifier = Modifier) {
             StatPill("${QuizStore.wrongCount}", "错题", Icons.Rounded.Cancel, C.Wrong, Modifier.weight(1f))
             StatPill("${QuizStore.favoriteCount}", "收藏", Icons.Rounded.Star, C.Gold, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DurationPill(QuizStore.todayStudyMinutes / 60.0, "今日时长", C.Accent, Modifier.weight(1f))
+            DurationPill(QuizStore.totalStudyMinutes / 60.0, "总计时长", C.Accent.copy(alpha = 0.8f), Modifier.weight(1f))
+        }
     }
 }
 

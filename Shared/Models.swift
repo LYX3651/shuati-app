@@ -156,11 +156,15 @@ struct UserData: Codable {
     var sequence: [String: Int] = [:]
     var daily: [String: Int] = [:]
     var dailyCorrect: [String: Int] = [:]
+    /// 每日做题时长（分钟），key 格式同 daily
+    var dailyStudyMinutes: [String: Int] = [:]
+    /// 历史总做题时长（分钟）
+    var totalStudyMinutes: Int = 0
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect, studyLog
+        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect, studyLog, dailyStudyMinutes, totalStudyMinutes
     }
 
     init(from decoder: Decoder) throws {
@@ -173,6 +177,8 @@ struct UserData: Codable {
         sequence = (try? c.decodeIfPresent([String: Int].self, forKey: .sequence)) ?? [:]
         daily = (try? c.decodeIfPresent([String: Int].self, forKey: .daily)) ?? [:]
         dailyCorrect = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyCorrect)) ?? [:]
+        dailyStudyMinutes = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyStudyMinutes)) ?? [:]
+        totalStudyMinutes = (try? c.decodeIfPresent(Int.self, forKey: .totalStudyMinutes)) ?? 0
     }
 }
 

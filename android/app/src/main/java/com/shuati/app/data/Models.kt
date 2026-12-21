@@ -100,7 +100,9 @@ data class UserData(
     val sequence: Map<String, Int> = emptyMap(),
     val daily: Map<String, Int> = emptyMap(),
     val dailyCorrect: Map<String, Int> = emptyMap(),
-    val studyLog: List<StudyLogEntry> = emptyList()
+    val studyLog: List<StudyLogEntry> = emptyList(),
+    val dailyStudyMinutes: Map<String, Int> = emptyMap(),
+    val totalStudyMinutes: Int = 0
 )
 
 /** 错题本 / 收藏按题库分组后的一项 */

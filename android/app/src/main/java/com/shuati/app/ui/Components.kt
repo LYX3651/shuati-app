@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -268,6 +270,26 @@ fun StatPill(value: String, label: String, icon: ImageVector, color: Color, modi
             Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
             Text(value, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+    }
+}
+
+@Composable
+fun DurationPill(hours: Double, label: String, color: Color, modifier: Modifier = Modifier) {
+    val display = if (hours < 1) {
+        "${(hours * 60).toInt()}分"
+    } else {
+        "%.1fh".format(hours)
+    }
+    Column(
+        modifier.glass(18.dp, color.copy(alpha = 0.10f)).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AccessTime, null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(display, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     }
