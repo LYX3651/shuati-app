@@ -28,12 +28,19 @@ jobs:
           set -e
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/log-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           IMG='system-images;android-34;google_apis;x86_64'
           sdkmanager "$IMG" "emulator" >/dev/null
-          echo no | avdmanager create avd -n LogQA --device pixel_6 --package "$IMG"
+          echo no | avdmanager create avd --force -n LogQA --path "$ANDROID_AVD_HOME/LogQA.avd" --device pixel_6 --package "$IMG"
+          test -s "$ANDROID_AVD_HOME/LogQA.ini"
+          emulator -list-avds | grep -F LogQA
           emulator -avd LogQA -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
           adb start-server
           for i in {1..100}; do
+            kill -0 "$emupid" || { tail -20 "$RUNNER_TEMP/emu.log"; exit 1; }
             if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
             sleep 3
           done
@@ -41,7 +48,7 @@ jobs:
           adb shell input keyevent 82
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb shell run-as com.shuati.app mkdir -p files
-          adb exec-in run-as com.shuati.app sh -c "'cat > files/userdata.json'" < "$RUNNER_TEMP/fixture.json"
+          adb shell -T 'run-as com.shuati.app sh -c "cat > files/userdata.json"' < "$RUNNER_TEMP/fixture.json"
           adb shell run-as com.shuati.app wc -c files/userdata.json
           mkdir -p screens
           capture() {
