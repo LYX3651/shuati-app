@@ -24,9 +24,21 @@ class BackupTest {
         })
     )
     private val user = UserData(
-        studyLog = listOf(StudyLogEntry("test-event", "law-2026::1", "民法题库", "单选题干", "顺序练习",
-            1_765_100_000_789, 12_300, "A. 甲", "B. 乙", "wrong", 3, 1,
-            listOf(StudyAI(1_765_100_024_789, "ask"), StudyAI(1_765_100_040_789, "follow")))),
+        // Multiple days, graded and ungraded actions, live and cached AI events for the history screenshots.
+        studyLog = listOf(
+            StudyLogEntry("test-event", "law-2026::1", "民法题库", "下列哪一项属于民事法律行为？", "顺序练习",
+                1_765_100_000_789, 12_300, "A. 拾得遗失物", "B. 签订买卖合同", "wrong", 3, 1,
+                listOf(StudyAI(1_765_100_024_789, "ask"), StudyAI(1_765_100_040_789, "follow"))),
+            StudyLogEntry("review", "edu::1", "教育学基础", "根据学习者已有的知识与能力，采用不同的教学方法，体现了哪一教学原则？", "错题练习",
+                1_765_099_874_000, 28_900, "C. 因材施教", "C. 因材施教", "right", 1, 1),
+            StudyLogEntry("practice", "edu::3", "教育学基础", "提出最近发展区理论的心理学家是？", "随机练习",
+                1_765_099_784_000, 9_700, "B. 维果茨基", "B. 维果茨基", "right", 4, 3,
+                listOf(StudyAI(1_765_099_794_000, "cache"))),
+            StudyLogEntry("explain", "law-2026::5", "民法题库", "简述民事法律行为有效的条件。", "题库浏览",
+                1_765_013_600_000, 0, "", "", "ai", 0, 0, listOf(StudyAI(1_765_013_600_000, "ask"))),
+            StudyLogEntry("exam", "edu::2", "教育学基础", "学习迁移主要有哪几种形式？", "模拟考试",
+                1_765_013_324_000, 74_000, "A. 正迁移 · C. 负迁移", "A. 正迁移 · C. 负迁移", "right", 2, 1)
+        ),
         records = mapOf("law-2026::1" to AnswerRecord(listOf("A"), false, 1_765_100_000_789, 3, 1), "edu::1" to AnswerRecord(listOf("A"), true, 1_765_100_000_001, 1, 1)),
         wrong = mapOf("law-2026::1" to WrongEntry(2, 1, 1_765_100_000_789, listOf("A")), "law-2026::4" to WrongEntry(1, 0, 1_765_100_000_555), "edu::2" to WrongEntry(1, 0, 1_765_100_000_333, listOf("C"))),
         favorites = mapOf("law-2026::5" to 1_765_100_000_111, "edu::3" to 1_765_100_000_222),
