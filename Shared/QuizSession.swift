@@ -64,9 +64,11 @@ final class QuizSession: ObservableObject, Identifiable {
     }
 
     private func log(_ selected: [String], correct: Bool?) {
+        let duration = clock.finish(index)
+        print("🕐 QuizSession.log: index=\(index), durationMs=\(duration)")
         store.recordStudy([StudyAction(id: clock.logID(index), ref: currentRef, question: current,
             mode: recite ? "背题 · " + mode.title : mode.title, selected: selected,
-            correct: correct, durationMs: clock.finish(index))])
+            correct: correct, durationMs: duration)])
     }
     var currentResult: Bool? { results[index] }
     var currentPending: Set<String> { pending[index] ?? [] }

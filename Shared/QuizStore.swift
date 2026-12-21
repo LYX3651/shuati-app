@@ -346,10 +346,12 @@ final class QuizStore: ObservableObject {
 
         // 累积做题时长（毫秒）
         let totalMs = actions.reduce(0) { $0 + $1.durationMs }
+        print("🕐 QuizStore.recordStudy: totalMs=\(totalMs), actions.count=\(actions.count)")
         if totalMs > 0 {
             let day = QuizStore.dayKey(Date())
             u.dailyStudyMinutes[day, default: 0] += Int(totalMs)
             u.totalStudyMinutes += Int(totalMs)
+            print("🕐 After update: today=\(u.dailyStudyMinutes[day] ?? 0)ms, total=\(u.totalStudyMinutes)ms")
         }
 
         for action in actions {
