@@ -156,9 +156,9 @@ struct UserData: Codable {
     var sequence: [String: Int] = [:]
     var daily: [String: Int] = [:]
     var dailyCorrect: [String: Int] = [:]
-    /// 每日做题时长（分钟），key 格式同 daily
+    /// 每日做题时长（毫秒），key 格式同 daily
     var dailyStudyMinutes: [String: Int] = [:]
-    /// 历史总做题时长（分钟）
+    /// 历史总做题时长（毫秒）
     var totalStudyMinutes: Int = 0
 
     init() {}
@@ -177,8 +177,17 @@ struct UserData: Codable {
         sequence = (try? c.decodeIfPresent([String: Int].self, forKey: .sequence)) ?? [:]
         daily = (try? c.decodeIfPresent([String: Int].self, forKey: .daily)) ?? [:]
         dailyCorrect = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyCorrect)) ?? [:]
-        dailyStudyMinutes = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyStudyMinutes)) ?? [:]
-        totalStudyMinutes = (try? c.decodeIfPresent(Int.self, forKey: .totalStudyMinutes)) ?? 0
+        // 兼容旧版本：如果存的是分钟数，转换为毫秒
+        if let minutes = try? c.decodeIfPresent([String: Int].self, forKey: .dailyStudyMinutes) {
+            dailyStudyMinutes = minutes.mapValues { $0 < 100000 ? $0 * 60000 : $0 }
+        } else {
+            dailyStudyMinutes = [:]
+        }
+        if let minutes = try? c.decodeIfPresent(Int.self, forKey: .totalStudyMinutes) {
+            totalStudyMinutes = minutes < 100000 ? minutes * 60000 : minutes
+        } else {
+            totalStudyMinutes = 0
+        }
     }
 }
 

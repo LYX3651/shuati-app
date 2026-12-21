@@ -18,7 +18,9 @@ struct WidgetSnapshot: Codable {
     /// 每日做题数，键为 yyyy-MM-dd；由小组件按当天日期取值，跨天后自动归零
     var daily: [String: Int]
     var dailyCorrect: [String: Int]
+    /// 每日做题时长（毫秒）
     var dailyStudyMinutes: [String: Int]
+    /// 历史总做题时长（毫秒）
     var totalStudyMinutes: Int
     var wrongCount: Int
     var banks: [WidgetBank]
@@ -39,7 +41,7 @@ struct WidgetSnapshot: Codable {
 
     func count(on date: Date) -> Int { daily[WidgetSnapshot.key(date)] ?? 0 }
 
-    func studyMinutes(on date: Date) -> Int { dailyStudyMinutes[WidgetSnapshot.key(date)] ?? 0 }
+    func studyMinutes(on date: Date) -> Int { (dailyStudyMinutes[WidgetSnapshot.key(date)] ?? 0) / 60000 }
 
     func accuracy(on date: Date) -> Double {
         let n = count(on: date)
@@ -85,10 +87,10 @@ struct WidgetSnapshot: Codable {
         for (i, n) in [36, 52, 18, 40, 25, 60, 31].enumerated() {
             daily[key(day(now, offset: -i))] = n
             correct[key(day(now, offset: -i))] = n * 4 / 5
-            minutes[key(day(now, offset: -i))] = n * 2 // 平均每题2分钟
+            minutes[key(day(now, offset: -i))] = n * 2 * 60000 // 平均每题2分钟，存储为毫秒
         }
         return WidgetSnapshot(updatedAt: now, daily: daily, dailyCorrect: correct,
-                            dailyStudyMinutes: minutes, totalStudyMinutes: 350, wrongCount: 12, banks: [
+                            dailyStudyMinutes: minutes, totalStudyMinutes: 350 * 60000, wrongCount: 12, banks: [
             WidgetBank(id: "1", title: "民法题库", total: 320, answered: 214, correct: 180, lastStudied: now),
             WidgetBank(id: "2", title: "教育学基础", total: 500, answered: 160, correct: 120, lastStudied: day(now, offset: -1)),
             WidgetBank(id: "3", title: "时事政治", total: 180, answered: 45, correct: 40, lastStudied: day(now, offset: -2))

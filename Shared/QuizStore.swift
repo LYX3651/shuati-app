@@ -301,8 +301,8 @@ final class QuizStore: ObservableObject {
 
     var todayCount: Int { user.daily[QuizStore.dayKey(Date())] ?? 0 }
     var todayCorrect: Int { user.dailyCorrect[QuizStore.dayKey(Date())] ?? 0 }
-    var todayStudyMinutes: Int { user.dailyStudyMinutes[QuizStore.dayKey(Date())] ?? 0 }
-    var totalStudyMinutes: Int { user.totalStudyMinutes }
+    var todayStudyMinutes: Int { (user.dailyStudyMinutes[QuizStore.dayKey(Date())] ?? 0) / 60000 }
+    var totalStudyMinutes: Int { user.totalStudyMinutes / 60000 }
 
     var streakDays: Int {
         var day = Date()
@@ -344,13 +344,12 @@ final class QuizStore: ObservableObject {
         let previous = u.studyLog.filter { ids.contains($0.id) }
         if !previous.isEmpty { u.studyLog.removeAll { ids.contains($0.id) } }
 
-        // 累积做题时长
+        // 累积做题时长（毫秒）
         let totalMs = actions.reduce(0) { $0 + $1.durationMs }
-        let minutes = max(0, Int(totalMs / 60000))
-        if minutes > 0 {
+        if totalMs > 0 {
             let day = QuizStore.dayKey(Date())
-            u.dailyStudyMinutes[day, default: 0] += minutes
-            u.totalStudyMinutes += minutes
+            u.dailyStudyMinutes[day, default: 0] += Int(totalMs)
+            u.totalStudyMinutes += Int(totalMs)
         }
 
         for action in actions {

@@ -101,6 +101,7 @@ data class UserData(
     val daily: Map<String, Int> = emptyMap(),
     val dailyCorrect: Map<String, Int> = emptyMap(),
     val studyLog: List<StudyLogEntry> = emptyList(),
+    // 存储毫秒数，兼容旧版本分钟数（< 100000 视为分钟，自动转换）
     val dailyStudyMinutes: Map<String, Int> = emptyMap(),
     val totalStudyMinutes: Int = 0
 )

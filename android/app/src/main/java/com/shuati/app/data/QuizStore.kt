@@ -84,7 +84,16 @@ object QuizStore {
         appContext = context.applicationContext
         BackupCodec.recoverIfNeeded(banksDir)
         banksDir.mkdirs()
-        runCatching { user = json.decodeFromString(UserData.serializer(), userFile.readText()) }
+        runCatching {
+            var loaded = json.decodeFromString(UserData.serializer(), userFile.readText())
+            // 兼容旧版本：如果存的是分钟数（< 100000），转换为毫秒
+            val convertedDaily = loaded.dailyStudyMinutes.mapValues { (_, v) -> if (v < 100000) v * 60000 else v }
+            val convertedTotal = if (loaded.totalStudyMinutes < 100000) loaded.totalStudyMinutes * 60000 else loaded.totalStudyMinutes
+            if (convertedDaily != loaded.dailyStudyMinutes || convertedTotal != loaded.totalStudyMinutes) {
+                loaded = loaded.copy(dailyStudyMinutes = convertedDaily, totalStudyMinutes = convertedTotal)
+            }
+            user = loaded
+        }
         runCatching { exams = json.decodeFromString(ListSerializer(ExamRecord.serializer()), examsFile.readText()).sortedByDescending { it.date } }
         loadBanks()
         seedSample()
@@ -287,8 +296,8 @@ object QuizStore {
         }
 
     val todayCount get() = user.daily[dayKey(System.currentTimeMillis())] ?: 0
-    val todayStudyMinutes get() = user.dailyStudyMinutes[dayKey(System.currentTimeMillis())] ?: 0
-    val totalStudyMinutes get() = user.totalStudyMinutes
+    val todayStudyMinutes get() = (user.dailyStudyMinutes[dayKey(System.currentTimeMillis())] ?: 0) / 60000
+    val totalStudyMinutes get() = user.totalStudyMinutes / 60000
 
     val streakDays: Int
         get() {
@@ -326,14 +335,13 @@ object QuizStore {
             val (previous, retained) = original.studyLog.partition { it.id in ids }
             var u = original
 
-            // 累积做题时长
+            // 累积做题时长（毫秒）
             val totalMs = actions.sumOf { it.durationMs }
-            val minutes = (totalMs / 60000).toInt().coerceAtLeast(0)
-            if (minutes > 0) {
+            if (totalMs > 0) {
                 val day = dayKey(System.currentTimeMillis())
                 u = u.copy(
-                    dailyStudyMinutes = u.dailyStudyMinutes + (day to (u.dailyStudyMinutes[day] ?: 0) + minutes),
-                    totalStudyMinutes = u.totalStudyMinutes + minutes
+                    dailyStudyMinutes = u.dailyStudyMinutes + (day to (u.dailyStudyMinutes[day] ?: 0) + totalMs.toInt()),
+                    totalStudyMinutes = u.totalStudyMinutes + totalMs.toInt()
                 )
             }
 
