@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.QuizStore
 import com.shuati.app.data.StudyClock
+import com.shuati.app.data.StudyTimer
 import com.shuati.app.data.StudyLogEntry
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -52,6 +53,10 @@ internal fun TrackStudyTime(clock: StudyClock, index: Int, visible: Boolean) {
     DisposableEffect(clock, index, active) {
         clock.show(index, active)
         onDispose { clock.show(index, false) }
+    }
+    DisposableEffect(clock, active) {
+        StudyTimer.set(clock, active)
+        onDispose { StudyTimer.set(clock, false) }
     }
 }
 

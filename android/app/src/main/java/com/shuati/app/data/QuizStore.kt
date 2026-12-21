@@ -84,16 +84,7 @@ object QuizStore {
         appContext = context.applicationContext
         BackupCodec.recoverIfNeeded(banksDir)
         banksDir.mkdirs()
-        runCatching {
-            var loaded = json.decodeFromString(UserData.serializer(), userFile.readText())
-            // 兼容旧版本：如果存的是分钟数（< 100000），转换为毫秒
-            val convertedDaily = loaded.dailyStudyMinutes.mapValues { (_, v) -> if (v < 100000) v * 60000 else v }
-            val convertedTotal = if (loaded.totalStudyMinutes < 100000) loaded.totalStudyMinutes * 60000 else loaded.totalStudyMinutes
-            if (convertedDaily != loaded.dailyStudyMinutes || convertedTotal != loaded.totalStudyMinutes) {
-                loaded = loaded.copy(dailyStudyMinutes = convertedDaily, totalStudyMinutes = convertedTotal)
-            }
-            user = loaded
-        }
+        runCatching { user = withStudyEstimate(json.decodeFromString(UserData.serializer(), userFile.readText())) }
         runCatching { exams = json.decodeFromString(ListSerializer(ExamRecord.serializer()), examsFile.readText()).sortedByDescending { it.date } }
         loadBanks()
         seedSample()
@@ -296,8 +287,21 @@ object QuizStore {
         }
 
     val todayCount get() = user.daily[dayKey(System.currentTimeMillis())] ?: 0
-    val todayStudyMinutes get() = (user.dailyStudyMinutes[dayKey(System.currentTimeMillis())] ?: 0) / 60000
-    val totalStudyMinutes get() = user.totalStudyMinutes / 60000
+    val todayStudyMinutes get() = ((user.studyMs[dayKey(System.currentTimeMillis())] ?: 0L) / 60000).toInt()
+    val totalStudyMinutes get() = (user.studyMs.values.sum() / 60000).toInt()
+
+    /** 记录在答题、考试、背题界面停留的前台时长 */
+    fun addStudyTime(ms: Long) {
+        if (ms <= 0) return
+        val day = dayKey(System.currentTimeMillis())
+        updateUser { it.copy(studyMs = it.studyMs + (day to (it.studyMs[day] ?: 0L) + ms)) }
+    }
+
+    /** 0.3.7 的时长字段单位混乱，已弃用；首次升级时按使用日志里的思考时长估算历史 */
+    private fun withStudyEstimate(u: UserData): UserData =
+        if (u.studyMs.isNotEmpty()) u
+        else u.copy(studyMs = u.studyLog.filter { it.durationMs > 0 }.groupBy { dayKey(it.at) }
+            .mapValues { (_, v) -> v.sumOf { it.durationMs } })
 
     val streakDays: Int
         get() {
@@ -335,15 +339,6 @@ object QuizStore {
             val (previous, retained) = original.studyLog.partition { it.id in ids }
             var u = original
 
-            // 累积做题时长（毫秒）
-            val totalMs = actions.sumOf { it.durationMs }
-            if (totalMs > 0) {
-                val day = dayKey(System.currentTimeMillis())
-                u = u.copy(
-                    dailyStudyMinutes = u.dailyStudyMinutes + (day to (u.dailyStudyMinutes[day] ?: 0) + totalMs.toInt()),
-                    totalStudyMinutes = u.totalStudyMinutes + totalMs.toInt()
-                )
-            }
 
             val entries = actions.map { a ->
                 a.correct?.let { u = applyAnswer(u, a.ref, a.selected, it) }
@@ -565,7 +560,7 @@ object QuizStore {
             }
             Settings.apply(settings)
             sequenceOverrides.clear()
-            user = p.content.user
+            user = withStudyEstimate(p.content.user)
             applyBanks(p.content.banks.map { it.bank }.sortedByDescending { it.importedAt })
             exams = p.content.exams.sortedByDescending { it.date }
             flushSave()

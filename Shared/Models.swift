@@ -156,15 +156,15 @@ struct UserData: Codable {
     var sequence: [String: Int] = [:]
     var daily: [String: Int] = [:]
     var dailyCorrect: [String: Int] = [:]
-    /// 每日做题时长（毫秒），key 格式同 daily
-    var dailyStudyMinutes: [String: Int] = [:]
-    /// 历史总做题时长（毫秒）
-    var totalStudyMinutes: Int = 0
+    /// 每日在答题、考试、背题界面的前台时长（毫秒），key 格式同 daily
+    var studyMs: [String: Int64] = [:]
+
+    var totalStudyMs: Int64 { studyMs.values.reduce(0, +) }
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect, studyLog, dailyStudyMinutes, totalStudyMinutes
+        case records, wrong, favorites, aiCache, sequence, daily, dailyCorrect, studyLog, studyMs
     }
 
     init(from decoder: Decoder) throws {
@@ -177,17 +177,18 @@ struct UserData: Codable {
         sequence = (try? c.decodeIfPresent([String: Int].self, forKey: .sequence)) ?? [:]
         daily = (try? c.decodeIfPresent([String: Int].self, forKey: .daily)) ?? [:]
         dailyCorrect = (try? c.decodeIfPresent([String: Int].self, forKey: .dailyCorrect)) ?? [:]
-        // 兼容旧版本：如果存的是分钟数，转换为毫秒
-        if let minutes = try? c.decodeIfPresent([String: Int].self, forKey: .dailyStudyMinutes) {
-            dailyStudyMinutes = minutes.mapValues { $0 < 100000 ? $0 * 60000 : $0 }
-        } else {
-            dailyStudyMinutes = [:]
+        // 0.3.7 的 dailyStudyMinutes / totalStudyMinutes 单位混乱，不再读取；首次升级时按使用日志里的思考时长估算历史
+        studyMs = (try? c.decodeIfPresent([String: Int64].self, forKey: .studyMs)) ?? UserData.estimatedStudyTime(studyLog)
+    }
+
+    static func estimatedStudyTime(_ log: [StudyLogEntry]) -> [String: Int64] {
+        var result: [String: Int64] = [:]
+        for e in log where e.durationMs > 0 {
+            let c = Calendar.current.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(e.at) / 1000))
+            let key = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+            result[key, default: 0] += e.durationMs
         }
-        if let minutes = try? c.decodeIfPresent(Int.self, forKey: .totalStudyMinutes) {
-            totalStudyMinutes = minutes < 100000 ? minutes * 60000 : minutes
-        } else {
-            totalStudyMinutes = 0
-        }
+        return result
     }
 }
 

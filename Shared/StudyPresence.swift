@@ -92,6 +92,7 @@ struct StudyFocus: ViewModifier {
 
     @MainActor private func sync() {
         clock.show(index, active: !paused && phase == .active)
+        StudyTimer.shared.set(ObjectIdentifier(clock), active: phase == .active)
         if #available(iOS 16.1, *), phase == .active {
             LiveStudy.shared.focus(clock, position: index + 1, total: count, exam: exam)
         }
@@ -105,9 +106,34 @@ struct StudyFocus: ViewModifier {
             .onChange(of: count) { _ in sync() }
             .onDisappear {
                 clock.show(index, active: false)
+                StudyTimer.shared.set(ObjectIdentifier(clock), active: false)
                 if #available(iOS 16.1, *) {
                     LiveStudy.shared.focus(clock, position: 0, total: 0, exam: false)
                 }
             }
+    }
+}
+
+/// 只在答题、考试、背题界面可见且应用在前台时计时，离开界面或切到后台时把时长记入首页统计
+final class StudyTimer {
+    static let shared = StudyTimer()
+    private var owners: Set<ObjectIdentifier> = []
+    private var started: TimeInterval?
+
+    func set(_ owner: ObjectIdentifier, active: Bool) {
+        let was = !owners.isEmpty
+        if active { owners.insert(owner) } else { owners.remove(owner) }
+        if !was && !owners.isEmpty {
+            started = ProcessInfo.processInfo.systemUptime
+        } else if was && owners.isEmpty {
+            flush()
+        }
+    }
+
+    private func flush() {
+        guard let s = started else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        started = owners.isEmpty ? nil : now
+        QuizStore.shared.addStudyTime(Int64(min(max(0, now - s), 6 * 3600) * 1000))
     }
 }

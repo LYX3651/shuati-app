@@ -170,8 +170,7 @@ final class QuizStore: ObservableObject {
         WidgetBridge.shared.publish(WidgetSnapshot(updatedAt: Date(),
                                                    daily: user.daily.filter { recent.contains($0.key) },
                                                    dailyCorrect: user.dailyCorrect.filter { recent.contains($0.key) },
-                                                   dailyStudyMinutes: user.dailyStudyMinutes.filter { recent.contains($0.key) },
-                                                   totalStudyMinutes: user.totalStudyMinutes,
+                                                   studyMs: user.studyMs.filter { recent.contains($0.key) },
                                                    wrongCount: wrongCount,
                                                    banks: list),
                                     force: force)
@@ -301,8 +300,15 @@ final class QuizStore: ObservableObject {
 
     var todayCount: Int { user.daily[QuizStore.dayKey(Date())] ?? 0 }
     var todayCorrect: Int { user.dailyCorrect[QuizStore.dayKey(Date())] ?? 0 }
-    var todayStudyMinutes: Int { (user.dailyStudyMinutes[QuizStore.dayKey(Date())] ?? 0) / 60000 }
-    var totalStudyMinutes: Int { user.totalStudyMinutes / 60000 }
+    var todayStudyMinutes: Int { Int((user.studyMs[QuizStore.dayKey(Date())] ?? 0) / 60000) }
+    var totalStudyMinutes: Int { Int(user.totalStudyMs / 60000) }
+
+    /// 记录在答题、考试、背题界面停留的前台时长
+    func addStudyTime(_ ms: Int64) {
+        guard ms > 0 else { return }
+        user.studyMs[QuizStore.dayKey(Date()), default: 0] += ms
+        saveUser()
+    }
 
     var streakDays: Int {
         var day = Date()
@@ -344,15 +350,6 @@ final class QuizStore: ObservableObject {
         let previous = u.studyLog.filter { ids.contains($0.id) }
         if !previous.isEmpty { u.studyLog.removeAll { ids.contains($0.id) } }
 
-        // 累积做题时长（毫秒）
-        let totalMs = actions.reduce(0) { $0 + $1.durationMs }
-        print("🕐 QuizStore.recordStudy: totalMs=\(totalMs), actions.count=\(actions.count)")
-        if totalMs > 0 {
-            let day = QuizStore.dayKey(Date())
-            u.dailyStudyMinutes[day, default: 0] += Int(totalMs)
-            u.totalStudyMinutes += Int(totalMs)
-            print("🕐 After update: today=\(u.dailyStudyMinutes[day] ?? 0)ms, total=\(u.totalStudyMinutes)ms")
-        }
 
         for action in actions {
             if let correct = action.correct {

@@ -43,7 +43,12 @@ object StudyTime {
     private var background = 0L
     private fun raw() = System.nanoTime() / 1_000_000L
     fun now() = (paused ?: raw()) - background
-    fun pause() { if (paused == null) paused = raw() }
+    fun pause() {
+        if (paused == null) {
+            StudyTimer.flush()
+            paused = raw()
+        }
+    }
     fun resume() {
         paused?.let { background += raw() - it }
         paused = null
@@ -81,5 +86,25 @@ class StudyClock(private val now: () -> Long = StudyTime::now) {
         runID = UUID.randomUUID().toString()
         index = 0
         if (started != null) started = now()
+    }
+}
+
+/** 只在答题、考试、背题界面可见时计时（时间源已扣除后台），离开界面或切到后台时记入首页统计 */
+object StudyTimer {
+    private val owners = mutableSetOf<Any>()
+    private var started: Long? = null
+
+    fun set(owner: Any, active: Boolean) {
+        val was = owners.isNotEmpty()
+        if (active) owners.add(owner) else owners.remove(owner)
+        if (!was && owners.isNotEmpty()) started = StudyTime.now()
+        else if (was && owners.isEmpty()) flush()
+    }
+
+    fun flush() {
+        val s = started ?: return
+        val t = StudyTime.now()
+        started = if (owners.isEmpty()) null else t
+        QuizStore.addStudyTime((t - s).coerceIn(0L, 6 * 3600_000L))
     }
 }
