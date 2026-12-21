@@ -190,8 +190,8 @@ private fun Dashboard(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DurationPill(QuizStore.todayStudyMinutes / 60.0, "今日时长", C.Accent, Modifier.weight(1f))
-            DurationPill(QuizStore.totalStudyMinutes / 60.0, "总计时长", C.Accent.copy(alpha = 0.8f), Modifier.weight(1f))
+            DurationPill(QuizStore.todayStudyMinutes.toDouble(), "今日时长", C.Accent, Modifier.weight(1f))
+            DurationPill(QuizStore.totalStudyMinutes.toDouble(), "总计时长", C.Accent.copy(alpha = 0.8f), Modifier.weight(1f))
         }
     }
 }

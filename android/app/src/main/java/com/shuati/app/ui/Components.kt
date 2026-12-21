@@ -276,11 +276,11 @@ fun StatPill(value: String, label: String, icon: ImageVector, color: Color, modi
 }
 
 @Composable
-fun DurationPill(hours: Double, label: String, color: Color, modifier: Modifier = Modifier) {
-    val display = if (hours < 1) {
-        "${(hours * 60).toInt()}分"
+fun DurationPill(minutes: Double, label: String, color: Color, modifier: Modifier = Modifier) {
+    val display = if (minutes < 60) {
+        "${minutes.toInt()}分"
     } else {
-        "%.1fh".format(hours)
+        "%.1fh".format(minutes / 60.0)
     }
     Column(
         modifier.glass(18.dp, color.copy(alpha = 0.10f)).padding(vertical = 10.dp),

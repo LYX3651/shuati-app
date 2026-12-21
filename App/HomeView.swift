@@ -123,8 +123,8 @@ struct DashboardCard: View {
             }
 
             HStack(spacing: 10) {
-                DurationPill(hours: Double(store.todayStudyMinutes) / 60.0, label: "今日时长", color: Theme.accent)
-                DurationPill(hours: Double(store.totalStudyMinutes) / 60.0, label: "总计时长", color: Theme.accent.opacity(0.8))
+                DurationPill(minutes: store.todayStudyMinutes, label: "今日时长", color: Theme.accent)
+                DurationPill(minutes: store.totalStudyMinutes, label: "总计时长", color: Theme.accent.opacity(0.8))
             }
         }
         .padding(18)
@@ -187,14 +187,15 @@ struct StatPill: View {
 }
 
 struct DurationPill: View {
-    let hours: Double
+    let minutes: Int
     let label: String
     let color: Color
 
     private var display: String {
-        if hours < 1 {
-            return String(format: "%.0f分", hours * 60)
+        if minutes < 60 {
+            return "\(minutes)分"
         } else {
+            let hours = Double(minutes) / 60.0
             return String(format: "%.1fh", hours)
         }
     }
@@ -212,7 +213,7 @@ struct DurationPill: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .glassCard(18, tint: color.opacity(0.12))
-        .animation(.spring, value: hours)
+        .animation(.spring, value: minutes)
     }
 }
 
