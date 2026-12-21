@@ -115,6 +115,14 @@ private val muted: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 
 @Composable
 fun StudyLogScreen() {
+    // The aurora is drawn directly, without a Material Surface to supply its content color.
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        StudyLogContent()
+    }
+}
+
+@Composable
+private fun StudyLogContent() {
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
@@ -267,11 +275,11 @@ private fun StudyRow(row: StudyLogEntry, snapshot: LogSnapshot) {
     val lines = if (open) Int.MAX_VALUE else 2
     val dark = isSystemInDarkTheme()
     val (title, icon, color) = when (row.result) {
-        "right" -> Triple("第 ${row.correctCount} 次答对", Icons.Rounded.CheckCircle, if (dark) C.Correct else Color(0xFF05734F))
-        "wrong" -> Triple("第 ${row.attempts - row.correctCount} 次答错", Icons.Rounded.Cancel, if (dark) C.Wrong else Color(0xFFC72942))
+        "right" -> Triple("第 ${row.correctCount} 次答对", Icons.Rounded.CheckCircle, if (dark) Color(0xFF67EBB6) else Color(0xFF05734F))
+        "wrong" -> Triple("第 ${row.attempts - row.correctCount} 次答错", Icons.Rounded.Cancel, if (dark) Color(0xFFFFA2B0) else Color(0xFFC72942))
         "skip" -> Triple("未作答", Icons.Rounded.RemoveCircleOutline, muted)
-        "ai" -> Triple("单题讲解", Icons.Rounded.AutoAwesome, C.Violet)
-        else -> Triple("查看答案", Icons.Rounded.Visibility, C.Accent)
+        "ai" -> Triple("单题讲解", Icons.Rounded.AutoAwesome, if (dark) Color(0xFFD4BBFF) else Color(0xFF6E38B6))
+        else -> Triple("查看答案", Icons.Rounded.Visibility, if (dark) Color(0xFFBBBEFF) else Color(0xFF4448BE))
     }
     Column(Modifier.fillMaxWidth().glass(22.dp)
         .clickable(onClickLabel = if (open) "收起详情" else "展开查看答案和学习详情") { Feedback.tap(); open = !open }
