@@ -170,6 +170,8 @@ final class QuizStore: ObservableObject {
         WidgetBridge.shared.publish(WidgetSnapshot(updatedAt: Date(),
                                                    daily: user.daily.filter { recent.contains($0.key) },
                                                    dailyCorrect: user.dailyCorrect.filter { recent.contains($0.key) },
+                                                   dailyStudyMinutes: user.dailyStudyMinutes.filter { recent.contains($0.key) },
+                                                   totalStudyMinutes: user.totalStudyMinutes,
                                                    wrongCount: wrongCount,
                                                    banks: list),
                                     force: force)

@@ -87,6 +87,7 @@ struct TodayWidgetView: View {
 
     private func summary(_ s: WidgetSnapshot) -> some View {
         let n = s.count(on: date)
+        let minutes = s.studyMinutes(on: date)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: "pencil.circle.fill").foregroundColor(WidgetTheme.accent)
@@ -108,6 +109,12 @@ struct TodayWidgetView: View {
             }
             .font(.system(size: 12, weight: .medium))
             HStack(spacing: 4) {
+                Image(systemName: "clock.fill").foregroundColor(WidgetTheme.accent)
+                Text(formatMinutes(minutes))
+            }
+            .font(.system(size: 12, weight: .medium))
+            .padding(.top, 3)
+            HStack(spacing: 4) {
                 Image(systemName: "flame.fill").foregroundColor(WidgetTheme.flame)
                 Text("连续 \(s.streak(on: date)) 天")
             }
@@ -116,6 +123,15 @@ struct TodayWidgetView: View {
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private func formatMinutes(_ minutes: Int) -> String {
+        if minutes < 60 {
+            return "\(minutes)分钟"
+        } else {
+            let hours = Double(minutes) / 60.0
+            return String(format: "%.1f小时", hours)
+        }
     }
 
     private func week(_ s: WidgetSnapshot) -> some View {
@@ -165,14 +181,24 @@ struct AccessoryTodayView: View {
                 .padding(6)
             }
         case .accessoryRectangular:
+            let minutes = snapshot?.studyMinutes(on: date) ?? 0
             VStack(alignment: .leading, spacing: 1) {
                 Text("今日刷题 \(n) 题").font(.headline)
                 Text("正确率 \(Int((snapshot?.accuracy(on: date) ?? 0) * 100))%").font(.caption)
-                Text("连续 \(snapshot?.streak(on: date) ?? 0) 天").font(.caption)
+                Text(formatMinutesCompact(minutes)).font(.caption)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             Text("今日刷题 \(n) 题")
+        }
+    }
+
+    private func formatMinutesCompact(_ minutes: Int) -> String {
+        if minutes < 60 {
+            return "\(minutes)分钟"
+        } else {
+            let hours = Double(minutes) / 60.0
+            return String(format: "%.1f小时", hours)
         }
     }
 }
