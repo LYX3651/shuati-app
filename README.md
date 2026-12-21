@@ -31,13 +31,13 @@
 
 ## 选择版本
 
-当前版本 **0.3.5**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
+当前版本 **0.3.6**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-13-1) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-13-1) |
-| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.5](https://github.com/LYX3651/shuati-app/releases/tag/android-build-9-1) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-14-1) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-14-1) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/android-build-10-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
@@ -49,7 +49,10 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 
 ### 使用日志
 
-在「设置 → 使用日志」按时间查看练习与模拟考试，点击记录展开题目、所选答案、参考答案、累计正误次数和 AI 操作时间。可以搜索题库、题号、题干或所选答案，也可筛选答对、答错、问过 AI。
+打开「设置 → 使用日志」，顶部概览显示全部保留记录的作答次数、正确率、总思考时长和 AI 提问次数。正确率只统计已评分的作答。下方卡片按最近活动日期分组，点按可展开完整记录，查看参考答案、累计正误次数、原始记录时间及每次 AI 操作的时间。
+
+- 可按题库、题号、题干、所选或参考答案搜索，或筛选「答对」「答错」「问过 AI」。搜索和筛选只影响下方列表。
+- 右上角「…」提供记录说明与清空入口。清空需再次确认，范围是全部日志，不限于筛选结果。
 
 - 每次提交分别记录，自评题按「已掌握 / 未掌握」计入统计。只看答案和考试未作答不会增加答错次数。考试日志按当时显示的顺序记录选项。
 - 思考用时只累计题目在前台可见的时间，来回切题可以累加。自评题计到揭晓答案，考试题计到最后一次选择；考试总倒计时不因切到后台而暂停。
