@@ -31,13 +31,13 @@
 
 ## 选择版本
 
-当前版本 **0.3.10**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
+当前版本 **0.3.11**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-23-2) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-23-2) |
-| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/android-build-17-1) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-1) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-1) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/android-build-18-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
@@ -58,6 +58,14 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 - 思考用时只累计题目在前台可见的时间，来回切题可以累加。自评题计到揭晓答案，考试题计到最后一次选择；考试总倒计时不因切到后台而暂停。
 - 单题 AI 讲解区分请求、重新生成、追问和查看缓存；只读缓存不算提问，发起请求不代表模型一定成功回复。整卷分析不归入每道题。
 - 日志从 0.3.5 开始记录，次数沿用已有统计，不推算旧记录。保留最近 5,000 条，清空日志不影响统计。重置做题记录或删除题库也会清除对应日志。
+
+### 总结今日收获
+
+在首页或「使用日志」点「总结今日收获」，选择今天练过的题库和本次 AI 服务商。这里的选择不会改变默认服务商。没有可用接口时，先在「设置 → AI 讲解接口」添加。
+
+- **先看范围，再确认发送。** 按设备本地日期和题库 ID 筛选保留的日志，以原始记录时间为准。昨天做过、今天仅追加追问的记录不会跨天移入。重复作答全部参与分析，复习清单按题去重。
+- **此功能会大幅消耗 Token，请谨慎选择。** 弹窗显示题数、记录数、目标接口和预计请求次数。确认后才发送；题量大时会分批分析再汇总。重新生成会再次发送并可能计费。
+- **按约 30 分钟安排复习。** 先用 5 分钟读收获和薄弱知识点，剩余 25 分钟优先回顾易错、未答或耗时长的题。题数上限按不同题目数的平方根向上取整，最多 12 题，再按每题预计 2–6 分钟缩减。点「回顾答案」可核对作答和参考答案。实际耗时因人而异。
 
 ### iOS 灵动岛与锁屏
 
