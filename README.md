@@ -35,8 +35,8 @@
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-1) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-1) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-alt) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-24-alt) |
 | 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.11](https://github.com/LYX3651/shuati-app/releases/tag/android-build-18-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
