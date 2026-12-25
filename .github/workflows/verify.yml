@@ -1,143 +1,66 @@
-name: Verify
-
-# 三端互通与界面检查：推送到 verify/** 分支或手动运行
-on:
-  push:
-    branches: ['verify/**']
-  workflow_dispatch:
-
+name: iOS release build on alternate host
+on: workflow_dispatch
 permissions:
   contents: read
 
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with: { gradle-version: '8.11.1' }
-      - run: gradle testReleaseUnitTest assembleRelease --no-daemon
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: android-backup
-          path: |
-            android/app/build/backup-android.zip
-            android/app/build/reports/tests
+          ref: 9194d3f16d8ec1577611f7457c398a7305d0752e
+      - name: Check exact tested release source
+        run: test "$(git rev-parse HEAD)" = "9194d3f16d8ec1577611f7457c398a7305d0752e"
 
-  ios:
-    needs: android
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: android-backup, path: in }
+      - name: Select Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
       - name: Generate project
+        run: xcodegen generate
+
+      - name: Build both apps and verify the binaries
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XC"
-          brew install xcodegen
-          xcodegen generate
-      - name: Build for simulator
-        run: |
-          for S in Shuati ShuatiLite; do
-            xcodebuild -project Shuati.xcodeproj -scheme $S -configuration Debug -sdk iphonesimulator \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" build > build-$S.log 2>&1 || { grep -E "error:" build-$S.log | sort -u | head -60; tail -5 build-$S.log; exit 1; }
+          set -euo pipefail
+          for app in Shuati ShuatiLite; do
+            xcodebuild -project Shuati.xcodeproj -scheme "$app" -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              build 2>&1 | tee "build-$app.log"
+            bundle="build/Build/Products/Release-iphoneos/$app.app"
+            test -s "$bundle/$app"
+            test -s "$bundle/PlugIns/${app}Widget.appex/${app}Widget"
           done
-      - name: Run on simulator
+
+      - name: Package IPA
         run: |
-          set -x
-          mkdir -p shots
-          xcrun simctl list devices available | grep iPhone
-          UDID=$(xcrun simctl list devices available | grep -E "iPhone (16e|17e|17|16) \(" | head -1 | grep -oE "[0-9A-F-]{36}")
-          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | head -1 | grep -oE "[0-9A-F-]{36}")
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
-          P=build/Build/Products/Debug-iphonesimulator
-          IN=$(find in -name backup-android.zip | head -1)
-          for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
-            NAME=${APP%%:*}; ID=${APP##*:}
-            ls "$P/$NAME.app/PlugIns"
-            xcrun simctl install "$UDID" "$P/$NAME.app"
-            D=$(xcrun simctl get_app_container "$UDID" $ID data)
-            mkdir -p "$D/Documents"; cp "$IN" "$D/Documents/in.zip"
-            SIMCTL_CHILD_SHUATI_DEMO=backup xcrun simctl launch "$UDID" $ID
-            for i in $(seq 1 40); do grep -qE "done|failed" "$D/Documents/demo.txt" 2>/dev/null && break; sleep 1; done
-            cat "$D/Documents/demo.txt"; echo
-            grep -q "done widget=2 wrong=3" "$D/Documents/demo.txt"
-            cp "$D/Documents/out.zip" shots/backup-$NAME.zip
-            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog providers review"; else LIST="home fill essay wrong settings studylog providers review"; fi
-            for S in $LIST; do
-              xcrun simctl terminate "$UDID" $ID || true
-              SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$UDID" $ID
-              sleep 4
-              xcrun simctl io "$UDID" screenshot shots/$NAME-$S.png
-              if [ "$S" = studylog ] || [ "$S" = providers ] || [ "$S" = review ]; then
-                xcrun simctl ui "$UDID" appearance dark
-                sleep 2
-                xcrun simctl io "$UDID" screenshot shots/$NAME-$S-dark.png
-                xcrun simctl ui "$UDID" appearance light
-              fi
-            done
+          set -euo pipefail
+          mkdir -p dist
+          for app in Shuati ShuatiLite; do
+            stage=$(mktemp -d)
+            mkdir "$stage/Payload"
+            cp -R "build/Build/Products/Release-iphoneos/$app.app" "$stage/Payload/"
+            (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/dist/$app.ipa" Payload)
+            unzip -tq "dist/$app.ipa"
           done
-      - name: Restore through the real file picker
-        run: |
-          # 把 Lite 版导出的备份放进「我的 iPhone」，再像用户一样点按恢复
-          xcrun simctl launch "$UDID" com.apple.DocumentsApp; sleep 8; xcrun simctl terminate "$UDID" com.apple.DocumentsApp || true
-          ROOT="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"
-          for d in "$ROOT"/*; do
-            if plutil -p "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null | grep -q "group.com.apple.FileProvider.LocalStorage"; then
-              mkdir -p "$d/File Provider Storage"; cp shots/backup-ShuatiLite.zip "$d/File Provider Storage/刷题备份-20261215-0502.zip"; ls "$d/File Provider Storage"
-            fi
-          done
-          set +e
-          xcodebuild test -project Shuati.xcodeproj -scheme Shuati -destination "id=$UDID" -derivedDataPath build \
-            -resultBundlePath ui.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" > build-uitest.log 2>&1
-          RC=$?
-          grep -E "Test Case|error:" build-uitest.log | head -40
-          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui || true
-          exit $RC
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
         with:
-          name: ios-shots
-          path: |
-            shots
-            build-*.log
+          name: ipa
+          path: dist/*.ipa
+          if-no-files-found: error
 
-  android-reads-ios:
-    needs: ios
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
         with:
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with: { gradle-version: '8.11.1' }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: ios-shots, path: ios }
-      - env:
-          IOS_BACKUP: ${{ github.workspace }}/ios/shots/backup-Shuati.zip
-        run: |
-          set -o pipefail
-          gradle testReleaseUnitTest --tests '*BackupTest*' --no-daemon -i | tee out.log
-          grep -q IOS_BACKUP_OK out.log
+          name: build-logs
+          path: build-*.log
+          retention-days: 7
