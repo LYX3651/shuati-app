@@ -31,13 +31,13 @@
 
 ## 选择版本
 
-当前版本 **0.3.6**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
+当前版本 **0.3.10**。其他版本请到 [Releases](https://github.com/LYX3651/shuati-app/releases) 按平台选择。
 
 | 版本 | 设备 | 安装包 |
 | --- | --- | --- |
-| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-14-1) |
-| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-14-1) |
-| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.6](https://github.com/LYX3651/shuati-app/releases/tag/android-build-10-1) |
+| 液态玻璃版 | iOS 26+ | [Shuati.ipa · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-23-1) |
+| 兼容版 | iOS 14+ | [ShuatiLite.ipa · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-23-1) |
+| 安卓版 | Android 7.0+ | [Shuati.apk · 0.3.10](https://github.com/LYX3651/shuati-app/releases/tag/android-build-17-1) |
 
 IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标识和本地数据，可同时安装。Android 使用发布密钥签名。**源码和安装包分别发布**，请以对应发布页的提交为准，见[更新记录](CHANGELOG.md)。
 
@@ -65,7 +65,11 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 
 ### 可选：AI 讲解
 
-在「设置 → AI 讲解接口」填写兼容 Chat Completions 的接口地址、模型名和自己的 Key。讲解支持流式回复、追问、数学公式、代码与表格，首轮结果缓存在本机。联网搜索可单独配置或关闭。
+1. 进入「设置 → AI 讲解接口 → 添加服务商」，使用预设或填写显示名称、兼容 Chat Completions 的 API 地址、模型名和 Key。可先「测试连接」，再「保存并启用」。
+2. 在「我的服务商」点按任意一行切换，勾选的是当前接口。可以给同一家服务商的不同模型或账号分别命名。点铅笔编辑或删除，修改 API 地址后需重新填写 Key。
+3. 切换对新请求生效，不会重写已有缓存。想用新模型重新讲解同一题，可点重新生成。温度、系统提示词与联网搜索设置共用。
+
+讲解支持流式回复、追问、数学公式、代码与表格。旧版的单个接口会自动保留；要把多套接口和当前选择一起迁移，请在两台设备使用 0.3.10 或更高版本。
 
 从 0.3.3 起，单题讲解显示完整选项，区分正确项、错选和多选漏选。进入讲解页会自动收藏该题，重复打开不改变原收藏时间。整卷分析不会批量收藏。
 
