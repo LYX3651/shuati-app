@@ -35,11 +35,14 @@ final class SettingsStore: ObservableObject {
     /// 动态背景（关闭可省电、减少卡顿）
     @Published var animatedBackground: Bool { didSet { defaults.set(animatedBackground, forKey: "animatedBackground") } }
 
-    @Published var aiBaseURL: String { didSet { defaults.set(aiBaseURL, forKey: "aiBaseURL") } }
-    @Published var aiModel: String { didSet { defaults.set(aiModel, forKey: "aiModel") } }
+    @Published private(set) var providers: AIProviders {
+        didSet { providers.persist(replacing: oldValue, in: defaults) }
+    }
+    var aiBaseURL: String { providers.active?.baseURL ?? "" }
+    var aiModel: String { providers.active?.model ?? "" }
+    var aiKey: String { providers.active?.apiKey ?? "" }
     @Published var aiSystemPrompt: String { didSet { defaults.set(aiSystemPrompt, forKey: "aiSystemPrompt") } }
     @Published var aiTemperature: Double { didSet { defaults.set(aiTemperature, forKey: "aiTemperature") } }
-    @Published var aiKey: String { didSet { Keychain.set(aiKey, for: "aiKey") } }
 
     /// 允许 AI 联网搜索
     @Published var webSearchEnabled: Bool { didSet { defaults.set(webSearchEnabled, forKey: "webSearchEnabled") } }
@@ -53,20 +56,24 @@ final class SettingsStore: ObservableObject {
         autoRemoveThreshold = d.object(forKey: "autoRemoveThreshold") as? Int ?? 2
         autoNextOnCorrect = d.object(forKey: "autoNextOnCorrect") as? Bool ?? false
         animatedBackground = d.object(forKey: "animatedBackground") as? Bool ?? true
-        aiBaseURL = d.string(forKey: "aiBaseURL") ?? "https://api.deepseek.com/v1"
-        aiModel = d.string(forKey: "aiModel") ?? "deepseek-chat"
+        providers = AIProviders.load(d)
         aiSystemPrompt = d.string(forKey: "aiSystemPrompt") ?? SettingsStore.defaultSystemPrompt
         aiTemperature = d.object(forKey: "aiTemperature") as? Double ?? 0.7
-        aiKey = Keychain.get("aiKey") ?? ""
         webSearchEnabled = d.object(forKey: "webSearchEnabled") as? Bool ?? true
         let engine = SearchEngine(rawValue: d.string(forKey: "searchEngine") ?? "") ?? .bocha
         searchEngine = engine
         searchKey = Keychain.get("searchKey_" + engine.rawValue) ?? ""
     }
 
-    var aiConfigured: Bool {
-        !aiKey.trimmingCharacters(in: .whitespaces).isEmpty && !aiBaseURL.trimmingCharacters(in: .whitespaces).isEmpty && !aiModel.trimmingCharacters(in: .whitespaces).isEmpty
+    var aiConfigured: Bool { providers.active?.configured == true }
+
+    func selectProvider(_ id: String) {
+        guard providers.activeID != id, providers.items.contains(where: { $0.id == id }) else { return }
+        providers.activeID = id
     }
+
+    func saveProvider(_ provider: AIProvider) { providers.save(provider.trimmed) }
+    func removeProvider(_ id: String) { providers.remove(id) }
 
     /// 切换搜索服务商时载入对应的 Key
     func selectSearchEngine(_ e: SearchEngine) {
@@ -89,7 +96,8 @@ final class SettingsStore: ObservableObject {
                               animatedBackground: animatedBackground,
                               aiBaseURL: aiBaseURL, aiModel: aiModel, aiSystemPrompt: aiSystemPrompt,
                               aiTemperature: (aiTemperature * 100).rounded() / 100, aiKey: aiKey,
-                              webSearchEnabled: webSearchEnabled, searchEngine: searchEngine.rawValue, searchKeys: keys)
+                              webSearchEnabled: webSearchEnabled, searchEngine: searchEngine.rawValue, searchKeys: keys,
+                              aiProviders: providers)
     }
 
     func apply(_ b: BackupSettings) {
@@ -98,21 +106,18 @@ final class SettingsStore: ObservableObject {
         if let v = b.autoRemoveThreshold { autoRemoveThreshold = v }
         if let v = b.autoNextOnCorrect { autoNextOnCorrect = v }
         if let v = b.animatedBackground { animatedBackground = v }
-        if let v = b.aiBaseURL { aiBaseURL = v }
-        if let v = b.aiModel { aiModel = v }
+        if let saved = b.aiProviders {
+            providers = saved.normalized()
+        } else if b.aiBaseURL != nil || b.aiModel != nil || b.aiKey != nil {
+            providers = .legacy(b.aiBaseURL, b.aiModel, b.aiKey)
+        }
         if let v = b.aiSystemPrompt { aiSystemPrompt = v }
         if let v = b.aiTemperature { aiTemperature = v }
-        if let v = b.aiKey { aiKey = v }
         if let v = b.webSearchEnabled { webSearchEnabled = v }
         for e in SearchEngine.allCases {
             if let v = b.searchKeys?[e.rawValue] { Keychain.set(v, for: "searchKey_" + e.rawValue) }
         }
         selectSearchEngine(b.searchEngine.flatMap { SearchEngine(rawValue: $0) } ?? searchEngine)
-    }
-
-    func apply(_ preset: AIPreset) {
-        aiBaseURL = preset.baseURL
-        aiModel = preset.model
     }
 }
 

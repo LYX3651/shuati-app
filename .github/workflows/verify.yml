@@ -78,16 +78,16 @@ jobs:
             cat "$D/Documents/demo.txt"; echo
             grep -q "done widget=2 wrong=3" "$D/Documents/demo.txt"
             cp "$D/Documents/out.zip" shots/backup-$NAME.zip
-            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog"; else LIST="home fill essay wrong settings studylog"; fi
+            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog providers"; else LIST="home fill essay wrong settings studylog providers"; fi
             for S in $LIST; do
               xcrun simctl terminate "$UDID" $ID || true
               SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$UDID" $ID
               sleep 4
               xcrun simctl io "$UDID" screenshot shots/$NAME-$S.png
-              if [ "$S" = studylog ]; then
+              if [ "$S" = studylog ] || [ "$S" = providers ]; then
                 xcrun simctl ui "$UDID" appearance dark
                 sleep 2
-                xcrun simctl io "$UDID" screenshot shots/$NAME-studylog-dark.png
+                xcrun simctl io "$UDID" screenshot shots/$NAME-$S-dark.png
                 xcrun simctl ui "$UDID" appearance light
               fi
             done

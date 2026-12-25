@@ -82,20 +82,16 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         return URL(string: s + "/chat/completions")
     }
 
-    func start(messages: [ChatMessage], settings: SettingsStore, maxTokens: Int? = nil) {
-        start(apiMessages: messages.map { $0.apiDict }, tools: nil, settings: settings, maxTokens: maxTokens)
-    }
-
-    func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, settings: SettingsStore, maxTokens: Int? = nil) {
-        guard settings.aiConfigured else { finish(AIError.notConfigured); return }
-        guard let url = AIStreamTask.endpoint(from: settings.aiBaseURL) else { finish(AIError.badURL); return }
+    func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, provider: AIProvider?, temperature: Double, maxTokens: Int? = nil) {
+        guard let provider, provider.configured else { finish(AIError.notConfigured); return }
+        guard let url = AIStreamTask.endpoint(from: provider.baseURL) else { finish(AIError.badURL); return }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 120
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        let key = settings.aiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         if url.host?.contains("anthropic.com") == true {
             req.setValue(key, forHTTPHeaderField: "x-api-key")
@@ -103,9 +99,9 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         }
 
         var body: [String: Any] = [
-            "model": settings.aiModel.trimmingCharacters(in: .whitespacesAndNewlines),
+            "model": provider.model.trimmingCharacters(in: .whitespacesAndNewlines),
             "stream": true,
-            "temperature": settings.aiTemperature,
+            "temperature": temperature,
             "messages": apiMessages
         ]
         if let m = maxTokens { body["max_tokens"] = m }
@@ -349,7 +345,11 @@ final class AIChatModel: ObservableObject {
 
     private func index(of id: UUID) -> Int? { messages.firstIndex(where: { $0.id == id }) }
 
+    private var requestProvider: AIProvider?
+
     private func run() {
+        if requestProvider != settings.providers.active { toolsUnsupported = false }
+        requestProvider = settings.providers.active
         errorText = nil
         isStreaming = true
         toolRounds = 0
@@ -402,7 +402,8 @@ final class AIChatModel: ObservableObject {
         })
         holder = t
         task = t
-        t.start(apiMessages: api, tools: useTools ? AITools.definitions : nil, settings: settings)
+        t.start(apiMessages: api, tools: useTools ? AITools.definitions : nil,
+                provider: requestProvider, temperature: settings.aiTemperature)
     }
 
     private func runTools(_ calls: [ToolCall], text: String, reasoning: String,
@@ -482,13 +483,14 @@ final class AIChatModel: ObservableObject {
     }
 
     /// 测试连接
-    static func testConnection(settings: SettingsStore, completion: @escaping (Result<String, Error>) -> Void) {
+    static func testConnection(provider: AIProvider, completion: @escaping (Result<String, Error>) -> Void) {
         var reply = ""
         var holder: AIStreamTask?
         holder = AIStreamTask(onDelta: { reply += $0 }, onComplete: { error in
             if let e = error { completion(.failure(e)) } else { completion(.success(reply)) }
             holder = nil
         })
-        holder?.start(messages: [ChatMessage(role: "user", content: "请只回复：连接成功")], settings: settings, maxTokens: 20)
+        holder?.start(apiMessages: [ChatMessage(role: "user", content: "请只回复：连接成功").apiDict],
+                      tools: nil, provider: provider, temperature: SettingsStore.shared.aiTemperature, maxTokens: 20)
     }
 }

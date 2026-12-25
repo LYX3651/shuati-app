@@ -365,8 +365,6 @@ struct LiteAIView: View {
 struct LiteSettingsView: View {
     @EnvironmentObject private var store: QuizStore
     @EnvironmentObject private var settings: SettingsStore
-    @State private var testing = false
-    @State private var testText: String?
     @State private var confirm: LiteDanger?
     @State private var exporting = false
     @State private var showPassword = false
@@ -383,46 +381,15 @@ struct LiteSettingsView: View {
         NavigationView {
             Form {
                 StudyLogSettings()
-                Section(header: Text("AI 讲解接口"), footer: Text("支持所有 OpenAI 兼容接口。Key 仅保存在本机。")) {
-                    Picker("快速选择", selection: Binding(get: { "" }, set: { name in
-                        if let p = AIPreset.all.first(where: { $0.name == name }) { settings.apply(p) }
-                    })) {
-                        Text("请选择").tag("")
-                        ForEach(AIPreset.all) { p in Text(p.name).tag(p.name) }
-                    }
-                    TextField("API 地址，如 https://api.deepseek.com/v1", text: $settings.aiBaseURL)
-                        .keyboardType(.URL)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                    SecureField("API Key", text: $settings.aiKey)
-                    TextField("模型名称，如 deepseek-chat", text: $settings.aiModel)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                    Button(testing ? "测试中…" : "测试连接") { test() }
-                        .disabled(testing || !settings.aiConfigured)
-                    if let t = testText {
-                        Text(t).font(.footnote).foregroundColor(.secondary)
-                    }
-                }
-
-                Section(header: Text("联网搜索"), footer: Text("AI 会在遇到较新的时事、政策类题目时自行联网搜索。需要填写搜索服务的 Key；AI 接口用智谱时选「智谱 Web Search」可留空复用。")) {
-                    Toggle("允许 AI 联网搜索", isOn: $settings.webSearchEnabled)
-                    if settings.webSearchEnabled {
-                        Picker("搜索服务", selection: Binding(get: { settings.searchEngine },
-                                                           set: { settings.selectSearchEngine($0) })) {
-                            ForEach(SearchEngine.allCases) { Text($0.title).tag($0) }
+                Section(header: Text("AI")) {
+                    NavigationLink(destination: AISettingsView()) {
+                        HStack {
+                            Label("AI 讲解接口", systemImage: "sparkles")
+                            Spacer()
+                            Text(settings.providers.active?.name ?? "未配置")
+                                .lineLimit(1).foregroundColor(.secondary)
                         }
-                        SecureField("搜索 API Key", text: $settings.searchKey)
-                        Text(WebSearch.effectiveKey(settings).isEmpty ? "未填写 Key，暂不能联网" : "已启用")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
                     }
-                }
-
-                Section(header: Text("系统提示词")) {
-                    TextEditor(text: $settings.aiSystemPrompt)
-                        .frame(minHeight: 100)
-                    Button("恢复默认") { settings.aiSystemPrompt = SettingsStore.defaultSystemPrompt }
                 }
 
                 Section(header: Text("练习")) {
@@ -522,16 +489,8 @@ struct LiteSettingsView: View {
             }
         }
     }
+}
 
-    private func test() {
-        testing = true
-        testText = nil
-        AIChatModel.testConnection(settings: settings) { result in
-            testing = false
-            switch result {
-            case .success(let s): testText = "✅ 连接成功：\(s.prefix(40))"
-            case .failure(let e): testText = "❌ \(e.localizedDescription)"
-            }
-        }
-    }
+extension View {
+    func aiFormStyle() -> some View { self }
 }

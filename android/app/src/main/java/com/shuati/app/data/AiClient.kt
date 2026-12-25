@@ -78,15 +78,15 @@ object AiClient {
     }
 
     /** 兼容旧调用：只关心正文 */
-    fun stream(messages: List<ChatMessage>, maxTokens: Int? = null): Flow<StreamEvent> =
-        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, maxTokens)
+    fun stream(messages: List<ChatMessage>, provider: AIProvider, maxTokens: Int? = null): Flow<StreamEvent> =
+        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, provider, maxTokens)
 
-    fun streamEvents(messages: JSONArray, tools: JSONArray?, maxTokens: Int? = null): Flow<StreamEvent> = flow {
-        if (!Settings.aiConfigured) throw AiException("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、密钥和模型")
-        val url = endpoint(Settings.aiBaseURL) ?: throw AiException("API 地址格式不正确")
-        val key = Settings.aiKey.trim()
+    fun streamEvents(messages: JSONArray, tools: JSONArray?, provider: AIProvider?, maxTokens: Int? = null): Flow<StreamEvent> = flow {
+        if (provider == null || !provider.configured) throw AiException("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、密钥和模型")
+        val url = endpoint(provider.baseURL) ?: throw AiException("API 地址格式不正确")
+        val key = provider.apiKey.trim()
         val body = JSONObject().apply {
-            put("model", Settings.aiModel.trim())
+            put("model", provider.model.trim())
             put("stream", true)
             put("temperature", Settings.aiTemperature.toDouble())
             if (maxTokens != null) put("max_tokens", maxTokens)
@@ -229,11 +229,11 @@ class AiChat private constructor(
             { QuizStore.setExamAnalysis(it, examId) }
         )
 
-        fun test(scope: CoroutineScope, done: (Boolean, String) -> Unit) {
+        fun test(scope: CoroutineScope, provider: AIProvider, done: (Boolean, String) -> Unit) {
             scope.launch {
                 val sb = StringBuilder()
                 var err: String? = null
-                AiClient.stream(listOf(ChatMessage("user", "请只回复：连接成功")), maxTokens = 20)
+                AiClient.stream(listOf(ChatMessage("user", "请只回复：连接成功")), provider, maxTokens = 20)
                     .catch { err = it.message ?: "请求失败" }
                     .collect { if (it is StreamEvent.Content) sb.append(it.text) }
                 if (err != null) done(false, err!!) else done(true, "连接成功：" + sb.toString().take(40))
@@ -299,7 +299,12 @@ class AiChat private constructor(
         if (i >= 0) messages[i] = f(messages[i])
     }
 
+    private var lastProvider: AIProvider? = null
+
     private fun run() {
+        val provider = Settings.providers.active
+        if (provider != lastProvider) toolsUnsupported = false
+        lastProvider = provider
         error = null
         streaming = true
         val isFirst = messages.none { it.role == "assistant" && !it.hidden }
@@ -324,7 +329,7 @@ class AiChat private constructor(
                     val reasoning = StringBuilder()
                     var calls = emptyList<ToolCall>()
                     try {
-                        AiClient.streamEvents(api, if (useTools) AiTools.definitions() else null).collect { ev ->
+                        AiClient.streamEvents(api, if (useTools) AiTools.definitions() else null, provider).collect { ev ->
                             when (ev) {
                                 is StreamEvent.Content -> {
                                     text.append(ev.text)

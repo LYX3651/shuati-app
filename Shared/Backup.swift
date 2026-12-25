@@ -47,9 +47,11 @@ struct BackupSettings: Codable, Equatable {
     var searchEngine: String?
     /// 各搜索服务商的 Key：bocha / zhipu / tavily
     var searchKeys: [String: String]?
+    var aiProviders: AIProviders?
 
     var hasKeys: Bool {
-        !(aiKey ?? "").isEmpty || searchKeys?.values.contains(where: { !$0.isEmpty }) == true
+        !(aiKey ?? "").isEmpty || aiProviders?.items.contains(where: { !$0.apiKey.isEmpty }) == true ||
+            searchKeys?.values.contains(where: { !$0.isEmpty }) == true
     }
 }
 

@@ -48,8 +48,13 @@ class BackupTest {
     )
     private val exams = listOf(ExamRecord("e1", 1_765_200_000_999, "民法题库 · 模拟考试", "law-2026", 480, 123.5, false,
         listOf(ExamItem("law-2026::1", "第一章", QuestionType.single, listOf("B"), true, 12.25, listOf("C", "B", "A", "D"))), "分析"))
-    private val settings = BackupSettings(false, true, 3, true, false, "https://example.com/v1", "test-model", "提示词", 0.3,
-        "test-key", true, "tavily", mapOf("bocha" to "k1", "zhipu" to "", "tavily" to "k3"))
+    private val settings = BackupSettings(false, true, 3, true, false, "https://example.com/v1", "qwen-plus", "提示词", 0.3,
+        "test-key", true, "tavily", mapOf("bocha" to "k1", "zhipu" to "", "tavily" to "k3"),
+        AIProviders(listOf(
+            AIProvider("quick", "日常练习", "https://fast.example.org/v1", "deepseek-chat", "test-key-fast"),
+            AIProvider("study", "考试精讲", "https://example.com/v1", "qwen-plus", "test-key"),
+            AIProvider("local", "自建服务", "https://local.example.org/v1", "study-assistant", "test-key-local")
+        ), "study"))
 
     private fun unzip(zip: File, dest: File) {
         dest.deleteRecursively()
@@ -69,6 +74,26 @@ class BackupTest {
         assertEquals(banks.associateBy { it.id }, c.banks.associate { it.bank.id to it.bank })
         val law = c.banks.first { it.bank.id == "law-2026" }
         assertArrayEquals(png, File(law.dir, "images/图1.png").readBytes())
+    }
+
+    @Test
+    fun providerMigrationSwitchAndDeletion() {
+        val empty = AIProviders.legacy(null, null, null)
+        assertTrue(empty.items.isEmpty())
+        val old = AIProviders.legacy("https://example.org/v1", "legacy", "old-secret")
+        val first = old.active!!
+        val second = first.copy(id = "second", model = "other", apiKey = "another-key")
+        val saved = old.save(second)
+        assertEquals(second, saved.active)
+        assertEquals(first, saved.select(first.id).active)
+        assertEquals(second, saved.save(first.copy(name = "renamed")).active)
+        assertEquals(first, saved.remove(second.id).active)
+        assertNull(saved.remove(second.id).remove(first.id).active)
+        assertEquals("", first.changeAddress("https://other.example/v1").apiKey)
+        assertFalse(first.copy(baseURL = "file:///tmp/test").configured)
+        assertTrue(first.copy(baseURL = "localhost:8080/v1").configured)
+        assertTrue(BackupSettings(aiProviders = saved.save(first.copy(apiKey = "")).select(first.id)).hasKeys)
+        assertEquals(2, AIProviders(listOf(first, first), "missing").normalized().items.map { it.id }.distinct().size)
     }
 
     @Test

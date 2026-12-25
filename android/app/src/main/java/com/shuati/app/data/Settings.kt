@@ -1,6 +1,7 @@
 package com.shuati.app.data
 
 import android.content.Context
+import kotlinx.serialization.json.Json
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,9 +33,15 @@ object Settings {
         hapticsEnabledState.value = prefs.getBoolean("haptics", true)
         autoRemoveState.value = prefs.getInt("autoRemove", 2)
         autoNextState.value = prefs.getBoolean("autoNext", false)
-        baseUrlState.value = prefs.getString("aiBaseURL", "https://api.deepseek.com/v1") ?: ""
-        modelState.value = prefs.getString("aiModel", "deepseek-chat") ?: ""
-        keyState.value = prefs.getString("aiKey", "") ?: ""
+        val saved = prefs.getString(PROVIDERS, null)
+        if (saved != null) {
+            providers = runCatching { json.decodeFromString(AIProviders.serializer(), saved).normalized() }
+                .getOrDefault(AIProviders())
+        } else {
+            val legacy = AIProviders.legacy(prefs.getString("aiBaseURL", null),
+                prefs.getString("aiModel", null), prefs.getString("aiKey", null))
+            if (legacy.items.isNotEmpty()) updateProviders(legacy)
+        }
         promptState.value = prefs.getString("aiPrompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT
         temperatureState.value = prefs.getFloat("aiTemp", 0.7f)
         webSearchState.value = prefs.getBoolean("webSearch", true)
@@ -47,9 +54,21 @@ object Settings {
     private val hapticsEnabledState = mutableStateOf(true)
     private val autoRemoveState = mutableStateOf(2)
     private val autoNextState = mutableStateOf(false)
-    private val baseUrlState = mutableStateOf("")
-    private val modelState = mutableStateOf("")
-    private val keyState = mutableStateOf("")
+    private const val PROVIDERS = "aiProviders.v1"
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    var providers by mutableStateOf(AIProviders())
+        private set
+
+    private fun updateProviders(value: AIProviders) {
+        prefs.edit().putString(PROVIDERS, json.encodeToString(AIProviders.serializer(), value))
+            .remove("aiBaseURL").remove("aiModel").remove("aiKey").apply()
+        providers = value
+    }
+
+    fun selectProvider(id: String) = updateProviders(providers.select(id))
+    fun saveProvider(provider: AIProvider) = updateProviders(providers.save(provider.trimmed()))
+    fun removeProvider(id: String) = updateProviders(providers.remove(id))
+
     private val promptState = mutableStateOf(DEFAULT_PROMPT)
     private val temperatureState = mutableStateOf(0.7f)
     private val webSearchState = mutableStateOf(true)
@@ -69,15 +88,9 @@ object Settings {
     var autoNextOnCorrect: Boolean
         get() = autoNextState.value
         set(v) { autoNextState.value = v; prefs.edit().putBoolean("autoNext", v).apply() }
-    var aiBaseURL: String
-        get() = baseUrlState.value
-        set(v) { baseUrlState.value = v; prefs.edit().putString("aiBaseURL", v).apply() }
-    var aiModel: String
-        get() = modelState.value
-        set(v) { modelState.value = v; prefs.edit().putString("aiModel", v).apply() }
-    var aiKey: String
-        get() = keyState.value
-        set(v) { keyState.value = v; prefs.edit().putString("aiKey", v).apply() }
+    val aiBaseURL get() = providers.active?.baseURL.orEmpty()
+    val aiModel get() = providers.active?.model.orEmpty()
+    val aiKey get() = providers.active?.apiKey.orEmpty()
     var aiPrompt: String
         get() = promptState.value
         set(v) { promptState.value = v; prefs.edit().putString("aiPrompt", v).apply() }
@@ -105,7 +118,7 @@ object Settings {
         set(v) { searchKeyState.value = v; prefs.edit().putString("searchKey_" + engineState.value.name, v).apply() }
 
     val aiConfigured: Boolean
-        get() = aiKey.isNotBlank() && aiBaseURL.isNotBlank() && aiModel.isNotBlank()
+        get() = providers.active?.configured == true
 
     /** 导出全部设置（含 Key），字段与 iOS 版一致 */
     fun backup() = BackupSettings(
@@ -114,6 +127,7 @@ object Settings {
         aiBaseURL = aiBaseURL, aiModel = aiModel, aiSystemPrompt = aiPrompt,
         aiTemperature = Math.round(aiTemperature * 100) / 100.0, aiKey = aiKey,
         webSearchEnabled = webSearchEnabled, searchEngine = searchEngine.name,
+        aiProviders = providers,
         searchKeys = SearchEngine.values().associate { it.name to (prefs.getString("searchKey_" + it.name, "") ?: "") }
     )
 
@@ -123,21 +137,17 @@ object Settings {
         b.autoRemoveThreshold?.let { autoRemoveThreshold = it }
         b.autoNextOnCorrect?.let { autoNextOnCorrect = it }
         b.animatedBackground?.let { animatedBackground = it }
-        b.aiBaseURL?.let { aiBaseURL = it }
-        b.aiModel?.let { aiModel = it }
+        if (b.aiProviders != null) updateProviders(b.aiProviders.normalized())
+        else if (b.aiBaseURL != null || b.aiModel != null || b.aiKey != null) {
+            updateProviders(AIProviders.legacy(b.aiBaseURL, b.aiModel, b.aiKey))
+        }
         b.aiSystemPrompt?.let { aiPrompt = it }
         b.aiTemperature?.let { aiTemperature = it.toFloat() }
-        b.aiKey?.let { aiKey = it }
         b.webSearchEnabled?.let { webSearchEnabled = it }
         b.searchKeys?.forEach { (k, v) ->
             if (SearchEngine.values().any { it.name == k }) prefs.edit().putString("searchKey_$k", v).apply()
         }
         // 重新选择一次，让界面读到新的 Key
         searchEngine = SearchEngine.values().firstOrNull { it.name == b.searchEngine } ?: searchEngine
-    }
-
-    fun apply(p: AIPreset) {
-        aiBaseURL = p.baseURL
-        aiModel = p.model
     }
 }

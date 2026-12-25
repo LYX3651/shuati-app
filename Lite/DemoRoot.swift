@@ -18,6 +18,8 @@ struct DemoRoot: View {
             LiteListView(isWrong: true)
         } else if name == "studylog" {
             NavigationView { StudyLogView() }.navigationViewStyle(StackNavigationViewStyle())
+        } else if name == "providers" {
+            NavigationView { AISettingsView() }.navigationViewStyle(StackNavigationViewStyle())
         } else if name == "settings" {
             LiteSettingsView()
         } else {

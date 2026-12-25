@@ -34,6 +34,26 @@ enum Demo {
                 store.confirmRestore()
             }
             poll("restored", until: { store.importNotice?.title == "恢复完成" }) {
+                let settings = SettingsStore.shared
+                let profiles = settings.providers
+                guard profiles.items.count == 3, profiles.activeID == "study", settings.aiKey == "test-key",
+                      AIProviders.load(.standard) == profiles,
+                      BackupSettings(aiProviders: profiles).hasKeys
+                else { log("failed provider import"); return }
+                settings.selectProvider("quick")
+                guard settings.aiKey == "test-key-fast", settings.aiModel == "deepseek-chat",
+                      settings.aiBaseURL == "https://fast.example.org/v1",
+                      AIProviders.load(.standard).activeID == "quick"
+                else { log("failed provider selection"); return }
+                var copy = AIProvider(name: "test", baseURL: "https://example.org/v1", model: "model", apiKey: "test-copy")
+                copy.changeAddress("https://new.example.org/v1")
+                guard copy.apiKey.isEmpty else { log("failed provider key separation"); return }
+                copy.apiKey = "test-copy"
+                settings.saveProvider(copy)
+                settings.removeProvider(copy.id)
+                settings.selectProvider("study")
+                guard AIProviders.load(.standard) == profiles, settings.providers == profiles
+                else { log("failed provider save/delete"); return }
                 var ms: Int64 = 0
                 let timer = StudyClock { ms }
                 timer.show(1, active: true)

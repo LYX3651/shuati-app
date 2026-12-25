@@ -55,7 +55,9 @@ object WebSearch {
     fun effectiveKey(): String {
         val k = Settings.searchKey.trim()
         if (k.isNotEmpty()) return k
-        if (Settings.searchEngine == SearchEngine.zhipu && Settings.aiBaseURL.contains("bigmodel.cn")) return Settings.aiKey.trim()
+        val provider = Settings.providers.active ?: return ""
+        val host = provider.endpointURL?.host?.lowercase() ?: return ""
+        if (Settings.searchEngine == SearchEngine.zhipu && (host == "bigmodel.cn" || host.endsWith(".bigmodel.cn"))) return provider.apiKey.trim()
         return ""
     }
 

@@ -52,9 +52,11 @@ data class BackupSettings(
     val webSearchEnabled: Boolean? = null,
     val searchEngine: String? = null,
     /** 各搜索服务商的 Key：bocha / zhipu / tavily */
-    val searchKeys: Map<String, String>? = null
+    val searchKeys: Map<String, String>? = null,
+    val aiProviders: AIProviders? = null
 ) {
-    val hasKeys: Boolean get() = !aiKey.isNullOrEmpty() || searchKeys?.values?.any { it.isNotEmpty() } == true
+    val hasKeys: Boolean get() = !aiKey.isNullOrEmpty() ||
+        aiProviders?.items?.any { it.apiKey.isNotEmpty() } == true || searchKeys?.values?.any { it.isNotEmpty() } == true
 }
 
 /** dir：存放 bank.json 与图片的目录 */

@@ -34,12 +34,9 @@ import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +63,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shuati.app.BuildConfig
-import com.shuati.app.data.AiChat
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.widthIn
 import com.shuati.app.data.Feedback
 import com.shuati.app.data.LockedSettings
 import com.shuati.app.data.QuizStore
@@ -176,7 +173,7 @@ fun SettingsScreen() {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Section("AI") {
-                SettingRow(Icons.Rounded.AutoAwesome, C.Violet, "AI 讲解接口", if (Settings.aiConfigured) Settings.aiModel else "未配置", onClick = { Feedback.tap(); nav.push(Screen.AiSettings) }) {
+                SettingRow(Icons.Rounded.AutoAwesome, C.Violet, "AI 讲解接口", Settings.providers.active?.name?.take(10) ?: "未配置", onClick = { Feedback.tap(); nav.push(Screen.AiSettings) }) {
                     Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
                 }
             }
@@ -268,57 +265,29 @@ fun SettingsScreen() {
 
 @Composable
 fun AiSettingsScreen() {
-    val scope = rememberCoroutineScope()
-    var presetMenu by remember { mutableStateOf(false) }
-    var showKey by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        AiSettingsContent()
+    }
+}
+
+@Composable
+private fun AiSettingsContent() {
     var engineMenu by remember { mutableStateOf(false) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = C.Accent, unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
     )
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenHeader("AI 讲解接口", back = true)
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Section("服务商", "支持所有 OpenAI 兼容接口（/chat/completions）。选择预设后再填写自己的 API Key 即可。") {
-                Box {
-                    SettingRow(Icons.Rounded.AutoFixHigh, C.Violet, "快速选择服务商", onClick = { presetMenu = true }) {
-                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                    }
-                    DropdownMenu(presetMenu, { presetMenu = false }, Modifier.align(Alignment.CenterEnd)) {
-                        Settings.presets.forEach { p ->
-                            DropdownMenuItem(text = { Text(p.name) }, onClick = { Settings.apply(p); presetMenu = false; Feedback.select() })
-                        }
-                    }
-                }
-            }
-            Section("接口配置", "API Key 只保存在本机，只会发送到你填写的 API 地址。") {
+            ProviderList()
+            Section("通用设置", "温度、联网搜索和提示词由所有服务商共用。") {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        Settings.aiBaseURL, { Settings.aiBaseURL = it }, Modifier.fillMaxWidth(),
-                        label = { Text("API 地址") }, placeholder = { Text("https://api.example.com/v1") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = fieldColors, shape = RoundedCornerShape(16.dp)
-                    )
-                    OutlinedTextField(
-                        Settings.aiKey, { Settings.aiKey = it }, Modifier.fillMaxWidth(),
-                        label = { Text("API Key") }, placeholder = { Text("sk-...") }, singleLine = true,
-                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            IconButton({ showKey = !showKey }) { Icon(if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null) }
-                        },
-                        colors = fieldColors, shape = RoundedCornerShape(16.dp)
-                    )
-                    OutlinedTextField(
-                        Settings.aiModel, { Settings.aiModel = it }, Modifier.fillMaxWidth(),
-                        label = { Text("模型名称") }, placeholder = { Text("例如 deepseek-chat") }, singleLine = true,
-                        colors = fieldColors, shape = RoundedCornerShape(16.dp)
-                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("温度（创造性）", fontSize = 13.sp, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                         Text(String.format("%.1f", Settings.aiTemperature), fontSize = 13.sp)
@@ -326,26 +295,6 @@ fun AiSettingsScreen() {
                     Slider(
                         Settings.aiTemperature, { Settings.aiTemperature = (it * 10).toInt() / 10f }, valueRange = 0f..1.5f,
                         colors = SliderDefaults.colors(thumbColor = C.Violet, activeTrackColor = C.Violet)
-                    )
-                }
-            }
-            Section("连接测试") {
-                SettingRow(Icons.Rounded.Bolt, C.Gold, if (testing) "测试中…" else "测试连接", onClick = if (testing || !Settings.aiConfigured) null else ({
-                    testing = true
-                    result = null
-                    AiChat.test(scope) { ok, msg ->
-                        testing = false
-                        result = ok to msg
-                        if (ok) Feedback.correct() else Feedback.wrong()
-                    }
-                })) {
-                    if (testing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = C.Accent)
-                }
-                result?.let { (ok, msg) ->
-                    Text(
-                        (if (ok) "✅ " else "❌ ") + msg, fontSize = 13.sp,
-                        color = if (ok) C.Correct else C.Wrong,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }

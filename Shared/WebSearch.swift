@@ -55,8 +55,9 @@ enum WebSearch {
     static func effectiveKey(_ s: SettingsStore) -> String {
         let k = s.searchKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty { return k }
-        if s.searchEngine == .zhipu, s.aiBaseURL.contains("bigmodel.cn") {
-            return s.aiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.searchEngine == .zhipu, let provider = s.providers.active,
+           let host = provider.endpointURL?.host?.lowercased(), host == "bigmodel.cn" || host.hasSuffix(".bigmodel.cn") {
+            return provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return ""
     }

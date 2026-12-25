@@ -18,6 +18,7 @@ struct DemoRoot: View {
         case "exam": ExamHomeView()
         case "examrun": if let s = ExamSession(config: ExamConfig(), store: QuizStore.shared) { ExamView(session: s) { _ in } }
         case "settings": SettingsView()
+        case "providers": NavigationStack { AISettingsView() }
         case "studylog": NavigationStack { StudyLogView() }
         case "widgets": DemoWidgets()
         default: RootView().onAppear { if name == "backup" { Demo.runBackup() } }
