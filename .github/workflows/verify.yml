@@ -68,9 +68,21 @@ jobs:
             sleep 3
           done
           adb shell getprop sys.boot_completed | grep -q 1 || { tail "$RUNNER_TEMP/emu.log"; exit 1; }
+          sleep 18
           adb shell input keyevent 82
           adb install app/build/outputs/apk/debug/app-debug.apk
           mkdir -p screens
+          waitForSettings() {
+            for pass in {1..6}; do
+              focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus || true)
+              echo "$focus"
+              if [[ "$focus" == *"com.shuati.app/.MainActivity"* ]]; then return; fi
+              if [[ "$focus" == *"ANR"* || "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input keyevent BACK
+              fi
+              sleep 4
+            done
+          }
           capture() {
             adb shell am force-stop com.shuati.app
             adb shell wm size "$1"
@@ -78,12 +90,23 @@ jobs:
             adb shell cmd uimode night "$3"
             sleep 5
             adb shell am start -W -n com.shuati.app/.MainActivity --ez checkSelection "$5"
-            sleep 7
+            sleep 8
+            waitForSettings
             adb exec-out screencap -p > "screens/Android-$4.png"
             adb shell pidof com.shuati.app || { adb logcat -b crash -d; exit 1; }
           }
           capture 780x1760 320 no 390 false
-          adb shell input tap 304 350
+          # Tap only the first profile. The emulator launcher can raise a delayed ANR
+          # while the display changes, so verify actual persistence before restarting.
+          for try in {1..4}; do
+            adb shell input tap 304 366
+            sleep 3
+            if adb shell run-as com.shuati.app cat shared_prefs/settings.xml | grep -qE 'activeID.{1,20}[a-f0-9]{8}-'; then break; fi
+            if adb shell dumpsys window | grep mCurrentFocus | grep -qiE 'ANR|Not Responding|Application Error'; then
+              adb shell input tap 221 899
+              sleep 4
+            fi
+          done
           sleep 2
           adb exec-out screencap -p > screens/Android-switched.png
           capture 780x1760 320 yes dark true
