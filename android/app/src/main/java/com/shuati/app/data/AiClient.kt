@@ -78,17 +78,19 @@ object AiClient {
     }
 
     /** 兼容旧调用：只关心正文 */
-    fun stream(messages: List<ChatMessage>, provider: AIProvider, maxTokens: Int? = null): Flow<StreamEvent> =
-        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, provider, maxTokens)
+    fun stream(messages: List<ChatMessage>, provider: AIProvider, maxTokens: Int? = null,
+               temperature: Double = Settings.aiTemperature.toDouble()): Flow<StreamEvent> =
+        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, provider, maxTokens, temperature)
 
-    fun streamEvents(messages: JSONArray, tools: JSONArray?, provider: AIProvider?, maxTokens: Int? = null): Flow<StreamEvent> = flow {
+    fun streamEvents(messages: JSONArray, tools: JSONArray?, provider: AIProvider?, maxTokens: Int? = null,
+                     temperature: Double = Settings.aiTemperature.toDouble()): Flow<StreamEvent> = flow {
         if (provider == null || !provider.configured) throw AiException("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、密钥和模型")
         val url = endpoint(provider.baseURL) ?: throw AiException("API 地址格式不正确")
         val key = provider.apiKey.trim()
         val body = JSONObject().apply {
             put("model", provider.model.trim())
             put("stream", true)
-            put("temperature", Settings.aiTemperature.toDouble())
+            put("temperature", temperature)
             if (maxTokens != null) put("max_tokens", maxTokens)
             put("messages", messages)
             if (tools != null && tools.length() > 0) {

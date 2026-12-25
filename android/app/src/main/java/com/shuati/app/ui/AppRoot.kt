@@ -82,6 +82,7 @@ sealed class Screen(val key: String) {
     data object AiSettings : Screen("aiSettings")
     data object Format : Screen("format")
     data object StudyLog : Screen("study-log")
+    data object DailyReview : Screen("daily-review")
     data object Share : Screen("share")
 }
 
@@ -162,6 +163,7 @@ fun AppRoot() {
                         is Screen.ExamReportScreen -> ExamReportScreenView(screen.id, screen.fresh)
                         is Screen.ExamItemScreen -> ExamItemDetailScreen(screen.examId, screen.index)
                         Screen.StudyLog -> StudyLogScreen()
+                        Screen.DailyReview -> DailyReviewScreen()
                         Screen.Share -> ShareScreen()
                         Screen.AiSettings -> AiSettingsScreen()
                         Screen.Format -> FormatScreen()

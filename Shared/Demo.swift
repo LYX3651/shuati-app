@@ -22,6 +22,32 @@ enum Demo {
         return s
     }
 
+    static func reviewDate() -> Date { Date(timeIntervalSince1970: 1_765_100_000) }
+
+    private static func checkDailyReview(_ logs: [StudyLogEntry], provider: AIProvider) throws -> Bool {
+        let banks = ReviewBank.today(logs, now: reviewDate())
+        guard let bank = banks.first(where: { $0.id == "law-2026" }), bank.rows.count == 1,
+              let first = bank.rows.first else { return false }
+        let plan = try ReviewPlan(bank: bank, provider: provider)
+        guard plan.limit == 1, plan.requests == 1, let batch = plan.batches.first,
+              batch.lines.contains(first.stem), !batch.lines.contains("test-key"),
+              !batch.lines.contains("教育学") else { return false }
+        let reply = #"{"gain":"收获","focus":"加强","picks":[{"id":1,"why":"回忆"},{"id":1,"why":"重复"},{"id":999,"why":"不存在"}]}"#
+        let parsed = try plan.decode(reply, batch: batch)
+        guard parsed.picks.map(\.id) == [1], plan.report(parsed).items.first?.row.key == first.key else { return false }
+        let rows = (1...150).map { i in
+            StudyLogEntry(id: "entry\(i)", key: "law-2026::\(i)", bank: first.bank,
+                          stem: String(repeating: "题", count: 450), mode: first.mode, at: first.at, durationMs: 300_000,
+                          choice: "A", expected: "B", result: "wrong", attempts: 1, correctCount: 0, ai: [])
+        }
+        guard let many = ReviewBank.today(rows + [first], now: reviewDate()).first else { return false }
+        let large = try ReviewPlan(bank: many, provider: provider)
+        let report = large.report(parsed)
+        return large.requests > large.batches.count && large.batches.count > 5 && large.questions.count == 150
+            && large.questions.reduce(0, { $0 + $1.count }) == 151
+            && report.items.count == 4 && report.minutes == 29
+    }
+
     /// 导入 Documents/in.zip → 恢复 → 再导出为 Documents/out.zip
     static func runBackup() {
         let store = QuizStore.shared
@@ -54,6 +80,9 @@ enum Demo {
                 settings.selectProvider("study")
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
+                guard let provider = profiles.active,
+                      (try? checkDailyReview(store.user.studyLog, provider: provider)) == true
+                else { log("failed daily review"); return }
                 var ms: Int64 = 0
                 let timer = StudyClock { ms }
                 timer.show(1, active: true)

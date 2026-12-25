@@ -134,6 +134,9 @@ struct LiteHomeView: View {
                         LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
                     }
                     .padding(.vertical, 6)
+                    NavigationLink(destination: DailyReviewView()) {
+                        Label("总结今日收获", systemImage: "sparkles")
+                    }
                 }
 
                 Section(header: Text("我的题库（\(store.banks.count)）")) {

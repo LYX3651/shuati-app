@@ -11,6 +11,7 @@ struct HomeView: View {
                 VStack(spacing: 18) {
                     DashboardCard()
                         .appearAnimation()
+                    DailyReviewLink()
 
                     HStack {
                         Text("我的题库")

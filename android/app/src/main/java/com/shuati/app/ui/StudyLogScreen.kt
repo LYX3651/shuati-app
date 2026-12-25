@@ -158,6 +158,7 @@ private fun StudyLogContent() {
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (log.isNotEmpty()) {
                 item { LogOverview(snapshot) }
+                item { DailyReviewLink() }
                 item { LogSearch(query) { query = it } }
                 item { FilterBar(filter) { filter = it } }
             }

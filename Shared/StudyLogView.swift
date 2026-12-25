@@ -125,6 +125,7 @@ struct StudyLogView: View {
                     placeholder(empty: true)
                 } else {
                     overview
+                    DailyReviewLink()
                     searchBar
                     filters
                     if days.isEmpty {

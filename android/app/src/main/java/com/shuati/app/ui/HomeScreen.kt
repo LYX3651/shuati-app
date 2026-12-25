@@ -135,6 +135,7 @@ fun HomeScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { Dashboard(Modifier.appear(0)) }
+            item { DailyReviewLink() }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
                     Text("我的题库", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
