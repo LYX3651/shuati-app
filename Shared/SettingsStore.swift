@@ -90,7 +90,9 @@ final class SettingsStore: ObservableObject {
     }
 
     static var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+        let channel = Bundle.main.object(forInfoDictionaryKey: "ShuatiChannel") as? String ?? ""
+        return channel.isEmpty ? version : version + " " + channel
     }
 
     // MARK: - 全局备份

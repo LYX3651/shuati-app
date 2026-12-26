@@ -138,6 +138,7 @@ struct AnswerRecord: Codable {
     var date: Date
     var attempts: Int
     var correctCount: Int
+    var memory: MemorySlot? = nil
 }
 
 struct WrongEntry: Codable {
@@ -219,6 +220,7 @@ enum QuizMode: Equatable {
     case wrong
     case randomWrong
     case favorites
+    case memory
     case custom
 
     var title: String {
@@ -230,6 +232,7 @@ enum QuizMode: Equatable {
         case .wrong: return "错题练习"
         case .randomWrong: return "错题随机练习"
         case .favorites: return "收藏练习"
+        case .memory: return "记忆复习"
         case .custom: return "专项练习"
         }
     }

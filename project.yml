@@ -8,7 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.3.12"
-    CURRENT_PROJECT_VERSION: "16"
+    CURRENT_PROJECT_VERSION: "17"
+    SHUATI_CHANNEL: beta1
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -39,6 +40,7 @@ targets:
         NSSupportsLiveActivities: true
         NSPhotoLibraryAddUsageDescription: 将生成的学习分享图保存到相册
         ShuatiFlavor: main
+        ShuatiChannel: $(SHUATI_CHANNEL)
         CFBundleDevelopmentRegion: zh_CN
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -96,6 +98,7 @@ targets:
         NSSupportsLiveActivities: true
         NSPhotoLibraryAddUsageDescription: 将生成的学习分享图保存到相册
         ShuatiFlavor: lite
+        ShuatiChannel: $(SHUATI_CHANNEL)
         CFBundleDevelopmentRegion: zh_CN
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

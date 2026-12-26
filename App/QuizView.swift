@@ -400,6 +400,9 @@ struct QuestionPage: View {
                         ResultBanner(correct: nil, answer: q.answerDisplay, mine: nil)
                     }
 
+                    if session.mode == .memory, answered, let slot = store.record(ref)?.memory {
+                        MemoryNext(slot: slot)
+                    }
                     if let e = q.explanation, !e.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("解析", systemImage: "lightbulb.fill")

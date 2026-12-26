@@ -134,6 +134,9 @@ struct LiteHomeView: View {
                         LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
                     }
                     .padding(.vertical, 6)
+                    NavigationLink(destination: MemoryCurveView()) {
+                        Label("记忆曲线", systemImage: "waveform.path.ecg")
+                    }
                     NavigationLink(destination: DailyReviewView()) {
                         Label("总结今日收获", systemImage: "sparkles")
                     }
@@ -242,6 +245,9 @@ struct LiteBankView: View {
                     }
 
                     Section(header: Text("练习模式")) {
+                        NavigationLink(destination: MemoryCurveView(bankID: bankId)) {
+                            Label("记忆曲线", systemImage: "waveform.path.ecg")
+                        }
                         modeButton("顺序练习", icon: "list.number",
                                    detail: store.sequenceIndex(bankId: bankId) > 0 ? "继续第 \(store.sequenceIndex(bankId: bankId) + 1) 题" : nil) {
                             start(.sequential)

@@ -187,6 +187,7 @@ fun BankScreen(bankId: String) {
                 }
             }
 
+            MemoryLink(bankId)
             Row(
                 Modifier.fillMaxWidth().bounceClick { if (s.wrongBook > 0) askOrder = true else start(QuizMode.RandomWrong) }
                     .glass(22.dp, C.Wrong.copy(alpha = 0.08f)).padding(16.dp),

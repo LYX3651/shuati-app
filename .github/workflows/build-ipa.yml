@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      version: ${{ steps.version.outputs.label }}
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.repository == 'LYX3651/shuati-app')
     # The alternate macOS 26 pool also cross-compiles arm64 device apps.
     runs-on: macos-26-intel
@@ -28,6 +30,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+
+      - name: Read release channel
+        id: version
+        run: |
+          version=$(awk -F'"' '/^    MARKETING_VERSION:/ {print $2}' project.yml)
+          channel=$(awk '/^    SHUATI_CHANNEL:/ {print $2}' project.yml)
+          if [ -n "$channel" ]; then version="$version $channel"; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\ beta[0-9]+)?$ ]]
+          echo "label=$version" >> "$GITHUB_OUTPUT"
 
       - name: Select Xcode 26
         run: |
@@ -95,8 +106,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
         run: |
+          test -n "$RELEASE_VERSION"
+          flags=()
+          if [[ "$RELEASE_VERSION" == *" beta"* ]]; then flags+=(--prerelease --latest=false); fi
           tag="ios-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" dist/Shuati.ipa dist/ShuatiLite.ipa \
-            --target "$GITHUB_SHA" --title "刷题 iOS #$GITHUB_RUN_NUMBER" \
+          gh release create "$tag" "${flags[@]}" dist/Shuati.ipa dist/ShuatiLite.ipa \
+            --target "$GITHUB_SHA" --title "刷题 iOS $RELEASE_VERSION (#$GITHUB_RUN_NUMBER)" \
             --notes "Shuati 适用于 iOS 26+，ShuatiLite 适用于 iOS 14+。两个 IPA 均未签名。 源码：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"

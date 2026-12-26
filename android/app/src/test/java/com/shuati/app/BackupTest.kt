@@ -39,7 +39,8 @@ class BackupTest {
             StudyLogEntry("exam", "edu::2", "教育学基础", "学习迁移主要有哪几种形式？", "模拟考试",
                 1_765_013_324_000, 74_000, "A. 正迁移 · C. 负迁移", "A. 正迁移 · C. 负迁移", "right", 2, 1)
         ),
-        records = mapOf("law-2026::1" to AnswerRecord(listOf("A"), false, 1_765_100_000_789, 3, 1), "edu::1" to AnswerRecord(listOf("A"), true, 1_765_100_000_001, 1, 1)),
+        records = mapOf("law-2026::1" to AnswerRecord(listOf("A"), false, 1_765_100_000_789, 3, 1,
+            MemorySlot(0, 1_765_100_600_789)), "edu::1" to AnswerRecord(listOf("A"), true, 1_765_100_000_001, 1, 1)),
         wrong = mapOf("law-2026::1" to WrongEntry(2, 1, 1_765_100_000_789, listOf("A")), "law-2026::4" to WrongEntry(1, 0, 1_765_100_000_555), "edu::2" to WrongEntry(1, 0, 1_765_100_000_333, listOf("C"))),
         favorites = mapOf("law-2026::5" to 1_765_100_000_111, "edu::3" to 1_765_100_000_222),
         aiCache = mapOf("law-2026::1" to "### 考点\n\$x^2\$ 😀"),

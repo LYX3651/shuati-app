@@ -135,6 +135,7 @@ fun HomeScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { Dashboard(Modifier.appear(0)) }
+            item { MemoryLink() }
             item { DailyReviewLink() }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {

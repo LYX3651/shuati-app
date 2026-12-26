@@ -1,5 +1,7 @@
 import SwiftUI
 
+typealias MemoryQuizView = LiteQuizView
+
 // Use the Lite palette and native grouped surfaces, without requiring Liquid Glass.
 enum StudyLogStyle {
     static let accent = LiteColor.accent

@@ -341,7 +341,7 @@ object QuizStore {
 
 
             val entries = actions.map { a ->
-                a.correct?.let { u = applyAnswer(u, a.ref, a.selected, it) }
+                a.correct?.let { u = applyAnswer(u, a.ref, a.selected, it, a.durationMs) }
                 val ai = previous.firstOrNull { it.id == a.id && it.key == a.ref.key }?.ai.orEmpty()
                 a.entry(bank(a.ref.bankId)?.title ?: a.ref.bankId, u.records[a.ref.key], ai)
             }
@@ -365,10 +365,11 @@ object QuizStore {
 
     fun clearStudyLog() = updateUser { it.copy(studyLog = emptyList()) }
 
-    private fun applyAnswer(u: UserData, ref: QRef, selected: List<String>, correct: Boolean): UserData {
+    private fun applyAnswer(u: UserData, ref: QRef, selected: List<String>, correct: Boolean, duration: Long): UserData {
         val now = System.currentTimeMillis()
         val old = u.records[ref.key]
-        val rec = AnswerRecord(selected, correct, now, (old?.attempts ?: 0) + 1, (old?.correctCount ?: 0) + if (correct) 1 else 0)
+        val rec = AnswerRecord(selected, correct, now, (old?.attempts ?: 0) + 1, (old?.correctCount ?: 0) + if (correct) 1 else 0,
+            MemorySlot.next(old, correct, duration, now))
         val wrong = u.wrong.toMutableMap()
         val w = wrong[ref.key]
         if (correct) {
@@ -477,6 +478,7 @@ object QuizStore {
             QuizMode.Wrong -> custom ?: wrongRefs(bankId)
             QuizMode.RandomWrong -> wrongRefs(bankId).shuffled()
             QuizMode.Favorites -> custom ?: favoriteRefs(bankId)
+            QuizMode.Memory -> MemoryPlan(user, banks, bankId.orEmpty()).batch
             QuizMode.Custom -> (custom ?: emptyList()).filter { question(it) != null }
         }
         if (list.isEmpty()) return null

@@ -353,7 +353,7 @@ final class QuizStore: ObservableObject {
 
         for action in actions {
             if let correct = action.correct {
-                apply(&u, ref: action.ref, selected: action.selected, correct: correct)
+                apply(&u, ref: action.ref, selected: action.selected, correct: correct, duration: action.durationMs)
             }
             let ai = previous.first(where: { $0.id == action.id && $0.key == action.ref.key })?.ai ?? []
             u.studyLog.append(action.entry(bank: bank(action.ref.bankId)?.title ?? action.ref.bankId,
@@ -386,9 +386,10 @@ final class QuizStore: ObservableObject {
         saveUser()
     }
 
-    private func apply(_ u: inout UserData, ref: QRef, selected: [String], correct: Bool) {
+    private func apply(_ u: inout UserData, ref: QRef, selected: [String], correct: Bool, duration: Int64) {
         let now = Date()
         var r = u.records[ref.key] ?? AnswerRecord(selected: [], correct: false, date: now, attempts: 0, correctCount: 0)
+        r.memory = MemorySlot.next(u.records[ref.key], correct: correct, duration: duration, now: now)
         r.selected = selected
         r.correct = correct
         r.date = now
@@ -557,6 +558,8 @@ final class QuizStore: ObservableObject {
             if mode == .randomWrong { refs.shuffle() }
         case .favorites:
             refs = favoriteRefs(bankId: bankId)
+        case .memory:
+            refs = MemoryPlan(store: self, bankID: bankId ?? "").batch
         case .custom:
             refs = (customRefs ?? []).filter { question($0) != nil }
         }

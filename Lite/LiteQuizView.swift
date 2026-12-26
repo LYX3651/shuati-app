@@ -249,6 +249,9 @@ struct LiteQuestionContent: View {
                         Text("你的答案：\(q.display(for: session.currentUserAnswer))")
                             .foregroundColor(LiteColor.wrong)
                     }
+                    if session.mode == .memory, session.currentAnswered, let slot = store.record(ref)?.memory {
+                        MemoryNext(slot: slot)
+                    }
                     if let e = q.explanation, !e.isEmpty {
                         Divider()
                         Text("解析").font(.subheadline).bold()

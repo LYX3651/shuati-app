@@ -366,6 +366,12 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
                 } else {
                     ResultBanner(session.results[i], q.answerDisplay, session.answers[i]?.let { q.display(it) })
                 }
+                if (session.mode == com.shuati.app.data.QuizMode.Memory && answered) {
+                    QuizStore.record(ref)?.memory?.let { slot ->
+                        Text("下次复习 · " + slot.timeText(System.currentTimeMillis()),
+                            Modifier.fillMaxWidth().glass(18.dp).padding(14.dp), fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 q.explanation?.takeIf { it.isNotBlank() }?.let { e ->
                     Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,7 @@
 import SwiftUI
 
+typealias MemoryQuizView = QuizView
+
 enum StudyLogStyle {
     static let accent = Theme.accent
     static let violet = Theme.violet

@@ -80,7 +80,8 @@ data class AnswerRecord(
     val correct: Boolean,
     val date: Long,
     val attempts: Int,
-    val correctCount: Int
+    val correctCount: Int,
+    val memory: MemorySlot? = null
 )
 
 @Serializable
@@ -127,6 +128,7 @@ sealed class QuizMode(val title: String) {
     data object Wrong : QuizMode("错题练习")
     data object RandomWrong : QuizMode("错题随机练习")
     data object Favorites : QuizMode("收藏练习")
+    data object Memory : QuizMode("记忆复习")
     data object Custom : QuizMode("专项练习")
 }
 

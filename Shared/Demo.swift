@@ -24,6 +24,25 @@ enum Demo {
 
     static func reviewDate() -> Date { Date(timeIntervalSince1970: 1_765_100_000) }
 
+    private static func checkMemory(_ store: QuizStore) -> Bool {
+        let now = MemorySlot.date(1_765_100_000_789)
+        guard let old = store.user.records["law-2026::1"],
+              old.memory == MemorySlot(step: 0, due: 1_765_100_600_789),
+              store.user.records["edu::1"]?.memory == nil else { return false }
+        let before = MemoryPlan(store: store, bankID: "law-2026", now: now)
+        let due = MemoryPlan(store: store, bankID: "law-2026", now: now.addingTimeInterval(600))
+        guard before.ready.isEmpty, due.batch.map(\.key) == ["law-2026::1"] else { return false }
+        var record = old
+        let first = MemorySlot.next(old, correct: true, duration: 10_000, now: now)
+        record.memory = first
+        let boundary = MemorySlot.date(first.due)
+        let second = MemorySlot.next(record, correct: true, duration: 5_000, now: boundary)
+        return first.step == 1 && second.step == 2
+            && MemorySlot.next(record, correct: true, duration: 10_000, now: now) == first
+            && MemorySlot.next(record, correct: true, duration: 90_000, now: boundary).step == 1
+            && MemorySlot.next(record, correct: false, duration: 10_000, now: now) == old.memory
+    }
+
     private static func checkPractice(_ store: QuizStore) -> Bool {
         var filter = AnswerFilter()
         guard filter.push("<thi").isEmpty, filter.push("nk>private</th").isEmpty,
@@ -103,6 +122,7 @@ enum Demo {
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
                 guard settings.teacherEffort == "low", settings.reviewEffort == "high" else { log("failed effort"); return }
+                guard checkMemory(store) else { log("failed memory"); return }
                 guard checkPractice(store) else { log("failed practice"); return }
                 guard let provider = profiles.active,
                       (try? checkDailyReview(store.user.studyLog, provider: provider)) == true

@@ -19,6 +19,7 @@ struct DemoRoot: View {
         case "examrun": if let s = ExamSession(config: ExamConfig(), store: QuizStore.shared) { ExamView(session: s) { _ in } }
         case "settings": SettingsView()
         case "providers": NavigationStack { AISettingsView() }
+        case "memory": NavigationStack { MemoryCurveView() }
         case "review": NavigationStack { DailyReviewView(now: Demo.reviewDate) }
         case "studylog": NavigationStack { StudyLogView() }
         case "widgets": DemoWidgets()
