@@ -125,6 +125,8 @@ object Settings {
             prefs.edit().putString("searchEngine", v.name).apply()
             searchKeyState.value = prefs.getString("searchKey_" + v.name, "") ?: ""
         }
+    fun deepSearchKey() = prefs.getString("searchKey_deepseek", "").orEmpty().trim()
+
     var searchKey: String
         get() = searchKeyState.value
         set(v) { searchKeyState.value = v; prefs.edit().putString("searchKey_" + engineState.value.name, v).apply() }

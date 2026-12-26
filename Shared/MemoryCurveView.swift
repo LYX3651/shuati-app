@@ -43,9 +43,25 @@ struct MemoryCurveView: View {
         let plan = MemoryPlan(store: store, bankID: bankID, now: clock)
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                bankPicker
-                overview(plan)
-                if plan.total > 0 {
+                if bankID.isEmpty {
+                    let counts = Dictionary(grouping: plan.ready, by: { $0.ref.bankId })
+                    Text(store.banks.isEmpty ? "请先导入题库" : "选择一本题库复习").font(.title2.bold())
+                    ForEach(store.banks) { bank in
+                        Button { bankID = bank.id; selected = 0; refresh() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "book.fill").foregroundColor(StudyLogStyle.accent)
+                                Text(name(bank)).font(.headline).foregroundColor(.primary).lineLimit(2)
+                                Spacer()
+                                Text("\(counts[bank.id]?.count ?? 0) 题到期").font(.subheadline.bold()).fixedSize()
+                                Image(systemName: "chevron.right")
+                            }.padding(16).logSurface(20).contentShape(Rectangle())
+                        }
+                    }
+                } else {
+                    bankPicker
+                    overview(plan)
+                }
+                if !bankID.isEmpty && plan.total > 0 {
                     weekChart(plan)
                     if !plan.week[selected].isEmpty {
                         Text(selected == 0 ? "今日安排 · 含逾期" : "计划复习 · " + LogFormat.day(plan.days[selected]))
@@ -79,6 +95,7 @@ struct MemoryCurveView: View {
     private func refresh() {
         if !Calendar.current.isDateInToday(clock) { selected = 0 }
         if !bankID.isEmpty && store.bank(bankID) == nil { bankID = "" }
+        if bankID.isEmpty && store.banks.count == 1 { bankID = store.banks[0].id }
         clock = Date()
     }
 
@@ -88,14 +105,14 @@ struct MemoryCurveView: View {
 
     private var bankPicker: some View {
         Menu {
-            Button("全部题库") { bankID = ""; selected = 0; refresh() }
+            if store.banks.count > 1 { Button("查看各题库到期数") { bankID = ""; selected = 0; refresh() } }
             ForEach(store.banks) { bank in
                 Button(name(bank)) { bankID = bank.id; selected = 0; refresh() }
             }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "book.fill").foregroundColor(StudyLogStyle.accent)
-                Text(store.bank(bankID).map(name) ?? "全部题库").font(.headline).foregroundColor(.primary).lineLimit(2)
+                Text(store.bank(bankID).map(name) ?? "选择题库").font(.headline).foregroundColor(.primary).lineLimit(2)
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down").foregroundColor(.secondary)
             }.padding(16).logSurface(20).contentShape(Rectangle())
@@ -121,7 +138,7 @@ struct MemoryCurveView: View {
                     Feedback.tap()
                     refresh()
                     selected = 0
-                    quiz = store.makeSession(bankId: bankID.isEmpty ? nil : bankID, mode: .memory)
+                    quiz = store.makeSession(bankId: bankID, mode: .memory)
                 } label: {
                     Label("开始复习 · \(plan.batch.count) 题", systemImage: "play.fill")
                         .font(.headline).foregroundColor(.white).frame(maxWidth: .infinity, minHeight: 50)

@@ -22,6 +22,7 @@ fun nextId(): Long = idGen.incrementAndGet()
 enum class SearchEngine(val title: String, val keyHint: String) {
     bocha("博查 Bocha", "在 open.bochaai.com 获取，sk-..."),
     zhipu("智谱 Web Search", "在 bigmodel.cn 获取；AI 接口用智谱时可留空"),
+    deepseek("DeepSeek · 搜索与网页抓取", "DeepSeek 官方 Key · 使用官方 AI 接口可留空"),
     tavily("Tavily", "在 tavily.com 获取，tvly-...")
 }
 
@@ -52,7 +53,16 @@ object WebSearch {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    fun deepKey(): String {
+        val key = Settings.deepSearchKey()
+        if (key.isNotEmpty()) return key
+        val p = Settings.providers.active ?: return ""
+        val url = p.endpointURL ?: return ""
+        return if (url.scheme.equals("https", true) && url.host.equals("api.deepseek.com", true) && url.port in listOf(-1, 443)) p.apiKey.trim() else ""
+    }
+
     fun effectiveKey(): String {
+        if (Settings.searchEngine == SearchEngine.deepseek) return deepKey()
         val k = Settings.searchKey.trim()
         if (k.isNotEmpty()) return k
         val provider = Settings.providers.active ?: return ""
@@ -67,6 +77,7 @@ object WebSearch {
         val key = effectiveKey()
         if (key.isEmpty()) throw AiException("未配置搜索 Key")
         val (url, body) = when (Settings.searchEngine) {
+            SearchEngine.deepseek -> "https://api.deepseek.com/v1/tools/search" to JSONObject().put("query", query).put("count", 8)
             SearchEngine.bocha -> "https://api.bochaai.com/v1/web-search" to
                 JSONObject().put("query", query).put("summary", true).put("count", 8).put("freshness", "noLimit")
             SearchEngine.zhipu -> "https://open.bigmodel.cn/api/paas/v4/web_search" to
@@ -85,7 +96,7 @@ object WebSearch {
         }
     }
 
-    /** 兼容三家返回格式：递归寻找包含 url/link 字段的对象数组 */
+    /** 兼容多家返回格式：递归寻找包含 url/link 字段的对象数组 */
     fun parse(text: String): List<SearchResult> {
         val out = mutableListOf<SearchResult>()
         fun walk(v: Any?) {
@@ -101,8 +112,8 @@ object WebSearch {
                                 title = d.optString("name").ifEmpty { d.optString("title") }.ifEmpty { u },
                                 url = u,
                                 snippet = d.optString("summary").ifEmpty { d.optString("content") }.ifEmpty { d.optString("snippet") },
-                                site = d.optString("siteName").ifEmpty { d.optString("media") }.ifEmpty { null },
-                                date = d.optString("datePublished").ifEmpty { d.optString("publish_date") }.ifEmpty { null }
+                                site = d.optString("siteName").ifEmpty { d.optString("media") }.ifEmpty { d.optString("site_name") }.ifEmpty { null },
+                                date = d.optString("datePublished").ifEmpty { d.optString("publish_date") }.ifEmpty { d.optString("date") }.ifEmpty { null }
                             )
                         }
                     } else {
@@ -119,6 +130,18 @@ object WebSearch {
     suspend fun fetchPage(url: String): String = withContext(Dispatchers.IO) {
         val u = url.trim()
         if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) throw AiException("网址格式不正确")
+        if (Settings.searchEngine == SearchEngine.deepseek) {
+            val key = deepKey()
+            if (key.isEmpty()) throw AiException("缺少 DeepSeek Key")
+            val request = Request.Builder().url("https://api.deepseek.com/v1/tools/fetch")
+                .post(JSONObject().put("url", u).toString().toRequestBody("application/json".toMediaType()))
+                .header("Authorization", "Bearer $key").build()
+            return@withContext client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw AiHttpException(response.code, "DeepSeek 网页抓取失败")
+                JSONObject(response.body?.string().orEmpty()).optString("content")
+                    .ifBlank { throw AiException("DeepSeek 未取得网页正文") }
+            }
+        }
         val req = Request.Builder().url(u).header("User-Agent", UA).header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6").build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw AiHttpException(resp.code, "网页无法打开")

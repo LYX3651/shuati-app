@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -386,6 +387,7 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
                     if (QuizStore.cachedAI(ref) == null) "AI 深度讲解" else "查看 AI 讲解",
                     Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth(), prominent = true, color = C.Violet
                 ) { onAi() }
+                key(ref.key) { TransferPractice(ref, session.clock.logID(i)) }
             }
         }
     }

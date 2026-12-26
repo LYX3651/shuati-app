@@ -343,6 +343,8 @@ private fun AiSettingsContent() {
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             colors = fieldColors, shape = RoundedCornerShape(16.dp)
                         )
+                        if (Settings.searchEngine == SearchEngine.deepseek) Text(
+                            "搜索词和网址将发给 DeepSeek，按官方规则计费。此 Key 也可用于备考资料识别。", fontSize = 12.sp)
                         val ok = WebSearch.effectiveKey().isNotEmpty()
                         Text(
                             if (ok) "✅ 已启用：AI 会在需要时自动搜索" else "⚠️ 填写搜索 Key 后，AI 才能联网",

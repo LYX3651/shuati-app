@@ -135,7 +135,8 @@ enum BankParser {
                         answer: type.isSubjective ? answer : answer.sorted(),
                         explanation: string(d, ["explanation", "analysis", "explain", "解析", "答案解析"]),
                         chapter: string(d, ["chapter", "section", "category", "章节", "分类"]),
-                        image: string(d, ["image", "img", "picture", "图片"]))
+                        image: string(d, ["image", "img", "picture", "图片"]),
+                        topic: string(d, ["topic", "knowledgePoint", "knowledge_point", "知识点", "考点"]))
     }
 
     /// 填空 / 简答的文字答案：字符串为一条，数组按空的顺序保留

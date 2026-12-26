@@ -2,7 +2,7 @@ import Foundation
 
 /// 联网搜索服务商
 enum SearchEngine: String, CaseIterable, Identifiable {
-    case bocha, zhipu, tavily
+    case bocha, zhipu, tavily, deepseek
 
     var id: String { rawValue }
 
@@ -11,6 +11,7 @@ enum SearchEngine: String, CaseIterable, Identifiable {
         case .bocha: return "博查 Bocha"
         case .zhipu: return "智谱 Web Search"
         case .tavily: return "Tavily"
+        case .deepseek: return "DeepSeek · 搜索与网页抓取"
         }
     }
 
@@ -19,6 +20,7 @@ enum SearchEngine: String, CaseIterable, Identifiable {
         case .bocha: return "在 open.bochaai.com 获取，sk-..."
         case .zhipu: return "在 bigmodel.cn 获取；AI 接口用智谱时可留空"
         case .tavily: return "在 tavily.com 获取，tvly-..."
+        case .deepseek: return "DeepSeek 官方 Key · 使用官方 AI 接口可留空"
         }
     }
 }
@@ -51,8 +53,17 @@ struct ToolActivity: Identifiable, Equatable {
 enum WebSearch {
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
-    /// 当前设置下可以使用的搜索 Key（智谱可复用 AI 接口的 Key）
+    static func deepKey(_ settings: SettingsStore) -> String {
+        let key = (settings.searchEngine == .deepseek ? settings.searchKey : Keychain.get("searchKey_deepseek") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty { return key }
+        guard let p = settings.providers.active, let url = p.endpointURL, url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "api.deepseek.com", (url.port ?? 443) == 443 else { return "" }
+        return p.trimmed.apiKey
+    }
+
     static func effectiveKey(_ s: SettingsStore) -> String {
+        if s.searchEngine == .deepseek { return deepKey(s) }
         let k = s.searchKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty { return k }
         if s.searchEngine == .zhipu, let provider = s.providers.active,
@@ -74,6 +85,9 @@ enum WebSearch {
         var req: URLRequest
         var body: [String: Any]
         switch settings.searchEngine {
+        case .deepseek:
+            req = URLRequest(url: URL(string: "https://api.deepseek.com/v1/tools/search")!)
+            body = ["query": query, "count": 8]
         case .bocha:
             req = URLRequest(url: URL(string: "https://api.bochaai.com/v1/web-search")!)
             body = ["query": query, "summary": true, "count": 8, "freshness": "noLimit"]
@@ -104,7 +118,7 @@ enum WebSearch {
         }.resume()
     }
 
-    /// 兼容三家返回格式：递归寻找包含 url/link 字段的对象数组
+    /// 兼容多家返回格式：递归寻找包含 url/link 字段的对象数组
     static func parse(_ data: Data) -> [SearchResult] {
         guard let obj = try? JSONSerialization.jsonObject(with: data) else { return [] }
         var out: [SearchResult] = []
@@ -113,10 +127,10 @@ enum WebSearch {
                 for d in arr {
                     guard let url = (d["url"] as? String) ?? (d["link"] as? String), url.hasPrefix("http") else { continue }
                     let title = (d["name"] as? String) ?? (d["title"] as? String) ?? url
-                    let snippet = (d["summary"] as? String) ?? (d["content"] as? String) ?? (d["snippet"] as? String) ?? ""
+                    let snippet = ["summary", "content", "snippet"].compactMap { d[$0] as? String }.first { !$0.isEmpty } ?? ""
                     out.append(SearchResult(title: title, url: url, snippet: snippet,
-                                            site: (d["siteName"] as? String) ?? (d["media"] as? String),
-                                            date: (d["datePublished"] as? String) ?? (d["publish_date"] as? String)))
+                                            site: (d["siteName"] as? String) ?? (d["media"] as? String) ?? (d["site_name"] as? String),
+                                            date: (d["datePublished"] as? String) ?? (d["publish_date"] as? String) ?? (d["date"] as? String)))
                 }
                 return
             }
@@ -132,10 +146,34 @@ enum WebSearch {
 
     // MARK: - 读取网页
 
-    static func fetchPage(_ urlString: String, completion: @escaping (Result<String, Error>) -> Void) {
+    static func fetchPage(_ urlString: String, settings: SettingsStore, completion: @escaping (Result<String, Error>) -> Void) {
         guard let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             completion(.failure(AIError.badURL)); return
+        }
+        if settings.searchEngine == .deepseek {
+            let key = deepKey(settings)
+            guard !key.isEmpty else { completion(.failure(AIError.http(0, "缺少 DeepSeek Key"))); return }
+            var request = URLRequest(url: URL(string: "https://api.deepseek.com/v1/tools/fetch")!)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 40
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try? JSONEncoder().encode(["url": url.absoluteString])
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                let result = Result<String, Error> {
+                    if let error { throw error }
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard status == 200, let data,
+                          let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let content = object["content"] as? String, !content.isEmpty else {
+                        throw AIError.http(status, "DeepSeek 未取得网页正文")
+                    }
+                    return content
+                }
+                DispatchQueue.main.async { completion(result) }
+            }.resume()
+            return
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 20
@@ -290,7 +328,7 @@ enum AITools {
             let u = argument(call, "url")
             var act = ToolActivity(kind: "fetch", title: URL(string: u)?.host ?? u)
             start(act)
-            WebSearch.fetchPage(u) { result in
+            WebSearch.fetchPage(u, settings: settings) { result in
                 switch result {
                 case .success(let text):
                     act.status = .done

@@ -122,6 +122,9 @@ struct AISettingsView: View {
                 }
                 SecureField("搜索 API Key · " + settings.searchEngine.keyHint, text: $settings.searchKey)
                     .autocapitalization(.none).disableAutocorrection(true)
+                if settings.searchEngine == .deepseek {
+                    Text("搜索词和网址将发给 DeepSeek，按官方规则计费。此 Key 也可用于备考资料识别。").font(.footnote).foregroundColor(.secondary)
+                }
                 Text(WebSearch.effectiveKey(settings).isEmpty ? "填写搜索 Key 后，AI 才能联网" : "已启用：AI 会在需要时自动搜索")
                     .font(.footnote).foregroundColor(.secondary)
             }

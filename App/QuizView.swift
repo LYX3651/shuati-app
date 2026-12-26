@@ -433,6 +433,7 @@ struct QuestionPage: View {
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Theme.violet)
+                    TransferPractice(ref: ref, logID: session.clock.logID(index)).id(ref.key)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

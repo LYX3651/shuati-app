@@ -24,6 +24,27 @@ enum Demo {
 
     static func reviewDate() -> Date { Date(timeIntervalSince1970: 1_765_100_000) }
 
+    private static func checkPrep(_ store: QuizStore) -> Bool {
+        guard let bank = store.bank("law-2026"), store.makeSession(bankId: nil, mode: .memory) == nil else { return false }
+        let groups = TopicGroup.map(bank, records: store.user.records)
+        let now = Date()
+        let raw = #"{"items":[{"stem":"变式1","options":["一","二","三","四"],"answer":"B","why":"解释"},{"stem":"变式2","options":["一","二","三","四"],"answer":"B","why":"解释"},{"stem":"变式3","options":["一","二","三","四"],"answer":"B","why":"解释"}]}"#
+        let ocr = Data(#"{"pages":[{"text":"<｜ref｜>标题<｜/ref｜><｜box｜>[[1,2]]<｜/box｜>第一段","finish_reason":"stop"},{"text":"第二段","finish_reason":"stop"}]}"#.utf8)
+        let search = Data(#"{"results":[{"title":"资料","url":"https://example.org","summary":"内容","site_name":"示例","date":"2026-02-02"}]}"#.utf8)
+        var book = PrepNotebook()
+        book.sources = [StudySource(name: "提纲.md", text: "考前重点摘要")]
+        guard groups.flatMap(\.questions).count == bank.questions.count,
+              book.prompt(bank, records: store.user.records).contains("考前重点摘要"),
+              ExamAlerts.upcoming(now.addingTimeInterval(3601), now: now) == [60, 30],
+              ExamAlerts.upcoming(now.addingTimeInterval(3600), now: now) == [30],
+              ExamAlerts.upcoming(now.addingTimeInterval(1800), now: now).isEmpty,
+              WebSearch.parse(search).first?.site == "示例",
+              (try? PrepImport.parse(ocr)) == "标题第一段\n第二段",
+              TransferSet.read(raw, original: "原题")?.count == 3,
+              TransferSet.read(raw, original: "变式1") == nil else { return false }
+        return true
+    }
+
     private static func checkMemory(_ store: QuizStore) -> Bool {
         let now = MemorySlot.date(1_765_100_000_789)
         guard let old = store.user.records["law-2026::1"],
@@ -122,6 +143,7 @@ enum Demo {
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
                 guard settings.teacherEffort == "low", settings.reviewEffort == "high" else { log("failed effort"); return }
+                guard checkPrep(store) else { log("failed prep"); return }
                 guard checkMemory(store) else { log("failed memory"); return }
                 guard checkPractice(store) else { log("failed practice"); return }
                 guard let provider = profiles.active,

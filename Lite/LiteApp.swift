@@ -245,6 +245,9 @@ struct LiteBankView: View {
                     }
 
                     Section(header: Text("练习模式")) {
+                        NavigationLink(destination: ExamPrepView(bankID: bankId)) {
+                            Label("备考中心 · 知识地图与资料", systemImage: "map.fill")
+                        }
                         NavigationLink(destination: MemoryCurveView(bankID: bankId)) {
                             Label("记忆曲线", systemImage: "waveform.path.ecg")
                         }

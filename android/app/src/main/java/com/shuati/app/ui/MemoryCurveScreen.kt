@@ -44,7 +44,7 @@ fun MemoryCurveScreen(initialBank: String) {
     val nav = LocalNav.current
     val banks = QuizStore.banks
     var choice by rememberSaveable { mutableStateOf(initialBank) }
-    val bankId = choice.takeIf { QuizStore.bank(it) != null }.orEmpty()
+    val bankId = choice.takeIf { QuizStore.bank(it) != null } ?: banks.singleOrNull()?.id.orEmpty()
     var expanded by remember { mutableStateOf(false) }
     var rules by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -65,32 +65,44 @@ fun MemoryCurveScreen(initialBank: String) {
             ScreenHeader("记忆曲线", back = true)
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item {
+                if (bankId.isEmpty()) {
+                    val counts = plan.ready.groupingBy { it.ref.bankId }.eachCount()
+                    item { Text(if (banks.isEmpty()) "请先导入题库" else "选择一本题库复习", fontWeight = FontWeight.Bold, fontSize = 21.sp) }
+                    items(banks, key = { it.id }) { bank ->
+                        Row(Modifier.fillMaxWidth().glass(20.dp).clickable { choice = bank.id; now = System.currentTimeMillis() }
+                            .padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Rounded.MenuBook, null, tint = C.Accent)
+                            Text(label(bank), Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text((counts[bank.id] ?: 0).toString() + " 题到期", color = C.Accent, fontSize = 14.sp)
+                            Icon(Icons.Rounded.ChevronRight, null, tint = memoryInk)
+                        }
+                    }
+                } else item {
                     Box {
                         Row(Modifier.fillMaxWidth().glass(20.dp).clickable { expanded = true }.padding(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.MenuBook, null, tint = C.Accent)
-                            Text(QuizStore.bank(bankId)?.let { label(it) } ?: "全部题库", Modifier.weight(1f),
+                            Text(QuizStore.bank(bankId)?.let { label(it) } ?: "选择题库", Modifier.weight(1f),
                                 fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Icon(Icons.Rounded.UnfoldMore, null, tint = memoryInk)
                         }
                         DropdownMenu(expanded, { expanded = false }) {
-                            DropdownMenuItem(text = { Text("全部题库") }, onClick = { choice = ""; expanded = false; selected = 0 })
+                            if (banks.size > 1) DropdownMenuItem(text = { Text("查看各题库到期数") }, onClick = { choice = ""; expanded = false; selected = 0 })
                             banks.forEach { bank ->
                                 DropdownMenuItem(text = { Text(label(bank)) }, onClick = { choice = bank.id; expanded = false; selected = 0 })
                             }
                         }
                     }
                 }
-                item {
+                if (bankId.isNotEmpty()) item {
                     MemoryOverview(plan) {
                         Feedback.tap()
                         now = System.currentTimeMillis()
                         selected = 0
-                        QuizStore.makeSession(bankId.ifEmpty { null }, QuizMode.Memory)?.let { nav.push(Screen.Quiz(it)) }
+                        QuizStore.makeSession(bankId, QuizMode.Memory)?.let { nav.push(Screen.Quiz(it)) }
                     }
                 }
-                if (plan.total > 0) {
+                if (bankId.isNotEmpty() && plan.total > 0) {
                     item {
                         MemoryChart(plan, selected) { Feedback.select(); selected = it }
                     }

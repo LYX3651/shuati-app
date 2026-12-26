@@ -18,6 +18,8 @@ struct DemoRoot: View {
             LiteListView(isWrong: true)
         } else if name == "studylog" {
             NavigationView { StudyLogView() }.navigationViewStyle(StackNavigationViewStyle())
+        } else if name == "prep" || name == "materials" {
+            NavigationView { ExamPrepView(bankID: "law-2026", initialTab: name == "prep" ? 0 : 1) }.navigationViewStyle(StackNavigationViewStyle())
         } else if name == "memory" {
             NavigationView { MemoryCurveView() }.navigationViewStyle(StackNavigationViewStyle())
         } else if name == "review" {

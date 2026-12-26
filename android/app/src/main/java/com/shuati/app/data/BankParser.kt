@@ -100,7 +100,8 @@ object BankParser {
             answer = if (type.isSubjective) answer else answer.sorted(),
             explanation = str(d, "explanation", "analysis", "explain", "解析", "答案解析"),
             chapter = str(d, "chapter", "section", "category", "章节", "分类"),
-            image = str(d, "image", "img", "picture", "图片")
+            image = str(d, "image", "img", "picture", "图片"),
+            topic = str(d, "topic", "knowledgePoint", "knowledge_point", "知识点", "考点")
         )
     }
 

@@ -26,7 +26,8 @@ data class Question(
     val answer: List<String>,
     val explanation: String? = null,
     val chapter: String? = null,
-    val image: String? = null
+    val image: String? = null,
+    val topic: String? = null
 ) {
     val answerDisplay: String
         get() = when (type) {

@@ -279,6 +279,7 @@ struct LiteQuestionContent: View {
                     .padding()
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.purple))
                 }
+                TransferPractice(ref: ref, logID: session.clock.logID(session.index)).id(ref.key)
             }
         }
     }

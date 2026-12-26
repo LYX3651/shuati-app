@@ -19,6 +19,8 @@ struct DemoRoot: View {
         case "examrun": if let s = ExamSession(config: ExamConfig(), store: QuizStore.shared) { ExamView(session: s) { _ in } }
         case "settings": SettingsView()
         case "providers": NavigationStack { AISettingsView() }
+        case "prep": NavigationStack { ExamPrepView(bankID: "law-2026") }
+        case "materials": NavigationStack { ExamPrepView(bankID: "law-2026", initialTab: 1) }
         case "memory": NavigationStack { MemoryCurveView() }
         case "review": NavigationStack { DailyReviewView(now: Demo.reviewDate) }
         case "studylog": NavigationStack { StudyLogView() }

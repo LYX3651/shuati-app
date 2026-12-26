@@ -147,6 +147,8 @@ final class QuizStore: ObservableObject {
     /// 恢复备份：整体替换内存数据并落盘
     func replaceAll(banks list: [QuestionBank], user u: UserData, exams e: [ExamRecord]) {
         QuizStore.sequenceOverrides = [:]
+        let kept = Set(list.map(\.id))
+        for bank in banks where !kept.contains(bank.id) { PrepNotebook.remove(bank.id) }
         ImageCache.clear()
         user = u
         setBanks(list.sorted { ($0.importedAt ?? .distantPast) > ($1.importedAt ?? .distantPast) })
@@ -504,6 +506,7 @@ final class QuizStore: ObservableObject {
     }
 
     func deleteBank(_ id: String) {
+        PrepNotebook.remove(id)
         try? fm.removeItem(at: banksURL.appendingPathComponent(id, isDirectory: true))
         var u = user
         let keep: (String) -> Bool = { QRef(key: $0)?.bankId != id }
@@ -559,7 +562,8 @@ final class QuizStore: ObservableObject {
         case .favorites:
             refs = favoriteRefs(bankId: bankId)
         case .memory:
-            refs = MemoryPlan(store: self, bankID: bankId ?? "").batch
+            guard let id = bankId, !id.isEmpty, bank(id) != nil else { return nil }
+            refs = MemoryPlan(store: self, bankID: id).batch
         case .custom:
             refs = (customRefs ?? []).filter { question($0) != nil }
         }

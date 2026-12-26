@@ -434,6 +434,7 @@ object QuizStore {
     }
 
     fun deleteBank(id: String) {
+        PrepNotebook.remove(appContext, id)
         File(banksDir, id).deleteRecursively()
         sequenceOverrides.remove(id)
         val keep: (String) -> Boolean = { QRef.fromKey(it)?.bankId != id }
@@ -478,7 +479,7 @@ object QuizStore {
             QuizMode.Wrong -> custom ?: wrongRefs(bankId)
             QuizMode.RandomWrong -> wrongRefs(bankId).shuffled()
             QuizMode.Favorites -> custom ?: favoriteRefs(bankId)
-            QuizMode.Memory -> MemoryPlan(user, banks, bankId.orEmpty()).batch
+            QuizMode.Memory -> if (bankId.isNullOrBlank() || bank(bankId) == null) return null else MemoryPlan(user, banks, bankId).batch
             QuizMode.Custom -> (custom ?: emptyList()).filter { question(it) != null }
         }
         if (list.isEmpty()) return null
@@ -564,6 +565,8 @@ object QuizStore {
                 Feedback.wrong()
                 return@launch
             }
+            val kept = p.content.banks.map { it.bank.id }.toSet()
+            banks.filterNot { it.id in kept }.forEach { PrepNotebook.remove(appContext, it.id) }
             Settings.apply(settings)
             sequenceOverrides.clear()
             user = withStudyEstimate(p.content.user)

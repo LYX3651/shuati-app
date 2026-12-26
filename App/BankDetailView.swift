@@ -80,6 +80,7 @@ struct BankDetailView: View {
                 .appearAnimation(delay: 0.1)
 
                 MemoryLink(bankID: bank.id)
+                PrepLink(bankID: bank.id)
 
                 Button { if stats.wrongBook > 0 { askOrder = true } else { start(.randomWrong) } } label: {
                     HStack(spacing: 12) {

@@ -48,6 +48,7 @@ struct Question: Codable, Hashable, Identifiable {
     var explanation: String?
     var chapter: String?
     var image: String?
+    var topic: String? = nil
 
     /// 正确答案的展示文字，例如 "AC" 或 "正确"
     var answerDisplay: String {
