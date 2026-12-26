@@ -145,7 +145,7 @@ class BackupTest {
             val locked = BackupCodec.read(BackupCodec.locate(dir)!!)
             assertEquals(2, locked.manifest.version)
             val c = BackupCodec.unlock(locked, fixturePassword)
-            assertEquals("ios", c.manifest.platform)
+            assertEquals(if (index == 0) "ios" else "ios-lite", c.manifest.platform)
             check(c)
         }
         println("IOS_BACKUP_OK")
