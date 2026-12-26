@@ -152,10 +152,18 @@ enum Demo {
                         let out = documents.appendingPathComponent("out.zip")
                         try? FileManager.default.removeItem(at: out)
                         try? FileManager.default.copyItem(at: url, to: out)
-                        // 顺便验证小组件的数据通道
-                        DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
-                            let s = WidgetChannel.fetch()
-                            log("done widget=\(s?.banks.count ?? -1) wrong=\(s?.wrongCount ?? -1)")
+                        // The bridge is short-lived. A slow simulator can spend over 20 seconds
+                        // exporting the encrypted archive. Open a fresh window for this separate check.
+                        store.publishWidget(force: true)
+                        DispatchQueue.global().async {
+                            for _ in 0..<8 {
+                                if let snapshot = WidgetChannel.fetch() {
+                                    log("done widget=\(snapshot.banks.count) wrong=\(snapshot.wrongCount)")
+                                    return
+                                }
+                                Thread.sleep(forTimeInterval: 0.5)
+                            }
+                            log("failed widget fetch")
                         }
                     case .failure(let e): log("failed export \(e)")
                     }
