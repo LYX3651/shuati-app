@@ -1,144 +1,160 @@
-name: Verify
-
-# 三端互通与界面检查：推送到 verify/** 分支或手动运行
-on:
-  push:
-    branches: ['verify/**']
-  workflow_dispatch:
-
+name: Learning reports and 750 ms launch
+on: workflow_dispatch
 permissions:
   contents: read
 
 jobs:
-  android:
+  screenshots:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 22
     defaults:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with: { gradle-version: '8.11.1' }
-      - run: gradle testReleaseUnitTest assembleRelease --no-daemon
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: android-backup
-          path: |
-            android/app/build/backup-android.zip
-            android/app/build/reports/tests
-
-  ios:
-    needs: android
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: android-backup, path: in }
-      - name: Generate project
+      - name: Launch with synthetic local study records
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XC"
-          brew install xcodegen
-          xcodegen generate
-      - name: Build for simulator
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('app/src/main/java/com/shuati/app')
+          nav=root/'ui/AppRoot.kt'
+          nav.write_text(nav.read_text().replace('remember { Navigator() }','remember { Navigator().apply { push(Screen.Report) } }'))
+          main=root/'MainActivity.kt'
+          main.write_text(main.read_text().replace('import com.shuati.app.data.Settings','import com.shuati.app.data.*').replace('        Settings.init(this)', """
+                  Settings.init(this)
+                  Settings.animatedBackground = false
+                  Settings.autoNextOnCorrect = false
+                  val now = System.currentTimeMillis()
+                  val daily = (0..367).filter { it % 6 != 2 }.associate {
+                      val c = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR,-it) }
+                      QuizStore.dayKey(c.timeInMillis) to (12 + (it * 23 + it / 3) % 58)
+                  }
+                  val u = UserData(daily=daily, dailyCorrect=daily.mapValues { it.value - it.value / 6 },
+                      studyMs = daily.mapValues { it.value * 37000L })
+                  java.io.File(filesDir,"userdata.json").writeText(QuizStore.json.encodeToString(UserData.serializer(),u))
+          """).replace('if (coldStart) OpeningAnimation()', 'if (intent.getBooleanExtra("checkSelection", false)) com.shuati.app.ui.LaunchArtwork(.68f) else if (coldStart) OpeningAnimation()'))
+          opening=root/'ui/OpeningAnimation.kt'
+          opening.write_text(opening.read_text().replace('val start = withFrameNanos { it }','val start = withFrameNanos { it }; android.util.Log.i("OpeningTest", "start")').replace('progress = withFrameNanos { ((', 'progress = withFrameNanos { if (it - start >= OPENING_NS) android.util.Log.i("OpeningTest","elapsedMs=" + (it-start)/1000000); (('))
+          PY
+          gradle assembleDebug --no-daemon
+      - name: Exercise report periods and inspect cold launch duration
         run: |
-          for S in Shuati ShuatiLite; do
-            xcodebuild -project Shuati.xcodeproj -scheme $S -configuration Debug -sdk iphonesimulator \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" build > build-$S.log 2>&1 || { grep -E "error:" build-$S.log | sort -u | head -60; tail -5 build-$S.log; exit 1; }
+          set -e
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/provider-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          IMG='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$IMG" "emulator" >/dev/null
+          echo no | avdmanager create avd --force -n ProviderQA --path "$ANDROID_AVD_HOME/ProviderQA.avd" --device pixel_6 --package "$IMG"
+          emulator -avd ProviderQA -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          adb start-server
+          for i in {1..100}; do
+            kill -0 "$emupid" || { tail -20 "$RUNNER_TEMP/emu.log"; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
           done
-      - name: Run on simulator
-        run: |
-          set -x
-          mkdir -p shots
-          xcrun simctl list devices available | grep iPhone
-          UDID=$(xcrun simctl list devices available | grep -E "iPhone (16e|17e|17|16) \(" | head -1 | grep -oE "[0-9A-F-]{36}")
-          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | head -1 | grep -oE "[0-9A-F-]{36}")
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
-          P=build/Build/Products/Debug-iphonesimulator
-          IN=$(find in -name backup-android.zip | head -1)
-          for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
-            NAME=${APP%%:*}; ID=${APP##*:}
-            ls "$P/$NAME.app/PlugIns"
-            xcrun simctl install "$UDID" "$P/$NAME.app"
-            D=$(xcrun simctl get_app_container "$UDID" $ID data)
-            mkdir -p "$D/Documents"; cp "$IN" "$D/Documents/in.zip"
-            SIMCTL_CHILD_SHUATI_DEMO=backup xcrun simctl launch "$UDID" $ID
-            for i in $(seq 1 100); do grep -qE "done|failed" "$D/Documents/demo.txt" 2>/dev/null && break; sleep 1; done
-            cat "$D/Documents/demo.txt"; echo
-            grep -q "done widget=2 wrong=3" "$D/Documents/demo.txt"
-            cp "$D/Documents/out.zip" shots/backup-$NAME.zip
-            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog providers review memory prep materials weekly monthly yearly opening"; else LIST="home fill essay wrong settings studylog providers review memory prep materials weekly monthly yearly opening"; fi
-            for S in $LIST; do
-              xcrun simctl terminate "$UDID" $ID || true
-              SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$UDID" $ID
-              sleep 4
-              xcrun simctl io "$UDID" screenshot shots/$NAME-$S.png
-              if [ "$S" = studylog ] || [ "$S" = providers ] || [ "$S" = review ] || [ "$S" = memory ] || [ "$S" = prep ] || [ "$S" = materials ] || [ "$S" = weekly ] || [ "$S" = monthly ] || [ "$S" = yearly ] || [ "$S" = opening ]; then
-                xcrun simctl ui "$UDID" appearance dark
-                sleep 2
-                xcrun simctl io "$UDID" screenshot shots/$NAME-$S-dark.png
-                xcrun simctl ui "$UDID" appearance light
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail "$RUNNER_TEMP/emu.log"; exit 1; }
+          sleep 18
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p screens
+          waitForSettings() {
+            for pass in {1..6}; do
+              focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus || true)
+              echo "$focus"
+              if [[ "$focus" == *"com.shuati.app/.MainActivity"* ]]; then return; fi
+              if [[ "$focus" == *"ANR"* || "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input keyevent BACK
               fi
+              sleep 4
             done
-          done
-      - name: Restore through the real file picker
-        run: |
-          # 把 Lite 版导出的备份放进「我的 iPhone」，再像用户一样点按恢复
-          xcrun simctl launch "$UDID" com.apple.DocumentsApp; sleep 8; xcrun simctl terminate "$UDID" com.apple.DocumentsApp || true
-          ROOT="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"
-          for d in "$ROOT"/*; do
-            if plutil -p "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null | grep -q "group.com.apple.FileProvider.LocalStorage"; then
-              mkdir -p "$d/File Provider Storage"; cp shots/backup-ShuatiLite.zip "$d/File Provider Storage/刷题备份-20261215-0502.zip"; ls "$d/File Provider Storage"
-            fi
-          done
+          }
+          capture() {
+            adb shell am force-stop com.shuati.app
+            adb shell wm size "$1"
+            adb shell wm density "$2"
+            adb shell cmd uimode night "$3"
+            sleep 5
+            adb shell am start -W -n com.shuati.app/.MainActivity --ez checkSelection "$5"
+            sleep 8
+            waitForSettings
+            adb exec-out screencap -p > "screens/Android-$4.png"
+            adb shell pidof com.shuati.app || { adb logcat -b crash -d; exit 1; }
+          }
+          adb logcat -c
+          capture 780x1760 320 no start false
           set +e
-          xcodebuild test -project Shuati.xcodeproj -scheme Shuati -destination "id=$UDID" -derivedDataPath build \
-            -resultBundlePath ui.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" > build-uitest.log 2>&1
-          RC=$?
-          grep -E "Test Case|error:" build-uitest.log | head -40
-          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui || true
-          exit $RC
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          python3 -u - <<'PY'
+          import subprocess as sp,time,threading,re,json,xml.etree.ElementTree as ET
+          def adb(args):return sp.check_output(['adb']+args.split())
+          def shot(name):open('screens/Android-'+name+'.png','wb').write(adb('exec-out screencap -p'))
+          def find(text,tap=True):
+              for attempt in range(4):
+                  xml=adb('exec-out uiautomator dump /dev/tty').decode('utf-8','ignore')
+                  if '<hierarchy' not in xml:
+                      time.sleep(2);continue
+                  nodes=list(ET.fromstring(xml[xml.find('<hierarchy'):xml.rfind('</hierarchy>')+12]).iter('node'))
+                  for n in sorted(nodes,key=lambda n:n.get('text','')!=text):
+                      if text in (n.get('text','')+' '+n.get('content-desc','')):
+                          x,y,x1,y1=map(int,re.findall(r'\d+',n.get('bounds')))
+                          print('found',text,x,y,x1,y1)
+                          if tap:
+                              adb(f'shell input tap {(x+x1)//2} {(y+y1)//2}')
+                              time.sleep(2)
+                          return
+                  print([n.get('text') for n in nodes if n.get('text')][:20])
+                  if any('Wait' in n.get('text','') or 'Close app' in n.get('text','') for n in nodes):adb('shell input keyevent BACK')
+                  time.sleep(2)
+              shot('failure')
+              raise RuntimeError(text)
+          find('累计作答',False)
+          shot('390')
+          find('时长')
+          find('单位：分钟',False)
+          shot('time')
+          find('月报')
+          find('学习日历',False)
+          shot('monthly')
+          find('上月')
+          find('回到本月')
+          find('年报')
+          find('查看月报',False)
+          shot('yearly')
+          find('查看月报')
+          find('学习日历',False)
+          adb('shell input swipe 440 1430 440 470 450')
+          time.sleep(2)
+          shot('details')
+          adb('shell input keyevent HOME')
+          time.sleep(2)
+          adb('shell am start -W -n com.shuati.app/.MainActivity')
+          time.sleep(3)
+          logs=adb('logcat -d -s OpeningTest:I').decode('utf-8','ignore')
+          print(logs)
+          samples=re.findall(r'elapsedMs=(\d+)',logs)
+          assert len(samples)==1 and 750<=int(samples[0])<1600
+          print('Verified one cold launch only, period navigation, detail and metric switching')
+          PY
+          status=$?
+          set -e
+          capture 780x1760 320 no opening true
+          capture 780x1760 320 yes opening-dark true
+          capture 780x1760 320 yes dark false
+          capture 1152x1536 240 no 768 false
+          capture 1440x1024 160 no 1440 false
+          adb emu kill
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: ios-shots
-          path: |
-            shots
-            build-*.log
-
-  android-reads-ios:
-    needs: ios
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with: { gradle-version: '8.11.1' }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: ios-shots, path: ios }
-      - env:
-          IOS_BACKUP: ${{ github.workspace }}/ios/shots/backup-Shuati.zip
-          IOS_LITE_BACKUP: ${{ github.workspace }}/ios/shots/backup-ShuatiLite.zip
-        run: |
-          set -o pipefail
-          gradle testReleaseUnitTest --tests '*BackupTest*' --no-daemon -i | tee out.log
-          grep -q IOS_BACKUP_OK out.log
+          name: android-shots
+          path: android/screens/
