@@ -102,6 +102,7 @@ enum Demo {
                 settings.selectProvider("study")
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
+                guard settings.teacherEffort == "low", settings.reviewEffort == "high" else { log("failed effort"); return }
                 guard checkPractice(store) else { log("failed practice"); return }
                 guard let provider = profiles.active,
                       (try? checkDailyReview(store.user.studyLog, provider: provider)) == true

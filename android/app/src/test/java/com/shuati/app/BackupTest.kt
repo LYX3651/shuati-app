@@ -54,7 +54,7 @@ class BackupTest {
             AIProvider("quick", "日常练习", "https://fast.example.org/v1", "deepseek-chat", "test-key-fast"),
             AIProvider("study", "考试精讲", "https://example.com/v1", "qwen-plus", "test-key"),
             AIProvider("local", "自建服务", "https://local.example.org/v1", "study-assistant", "test-key-local")
-        ), "study"))
+        ), "study"), teacherEffort = "low", reviewEffort = "high")
 
     private fun unzip(zip: File, dest: File) {
         dest.deleteRecursively()

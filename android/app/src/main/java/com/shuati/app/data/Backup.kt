@@ -48,14 +48,14 @@ data class BackupSettings(
     val aiModel: String? = null,
     val aiSystemPrompt: String? = null,
     val aiTemperature: Double? = null,
-    val teacherEffort: String? = null,
-    val reviewEffort: String? = null,
     val aiKey: String? = null,
     val webSearchEnabled: Boolean? = null,
     val searchEngine: String? = null,
     /** 各搜索服务商的 Key：bocha / zhipu / tavily */
     val searchKeys: Map<String, String>? = null,
-    val aiProviders: AIProviders? = null
+    val aiProviders: AIProviders? = null,
+    val teacherEffort: String? = null,
+    val reviewEffort: String? = null
 ) {
     val hasKeys: Boolean get() = !aiKey.isNullOrEmpty() ||
         aiProviders?.items?.any { it.apiKey.isNotEmpty() } == true || searchKeys?.values?.any { it.isNotEmpty() } == true
