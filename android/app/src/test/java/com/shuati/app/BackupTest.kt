@@ -50,7 +50,7 @@ class BackupTest {
     private val exams = listOf(ExamRecord("e1", 1_765_200_000_999, "民法题库 · 模拟考试", "law-2026", 480, 123.5, false,
         listOf(ExamItem("law-2026::1", "第一章", QuestionType.single, listOf("B"), true, 12.25, listOf("C", "B", "A", "D"))), "分析"))
     private val settings = BackupSettings(false, true, 3, true, false, "https://example.com/v1", "qwen-plus", "提示词", 0.3,
-        "test-key", true, "tavily", mapOf("bocha" to "k1", "zhipu" to "", "tavily" to "k3"),
+        "test-key", true, "tavily", mapOf("bocha" to "k1", "zhipu" to "", "tavily" to "k3", "deepseek" to "test-search-deepseek"),
         AIProviders(listOf(
             AIProvider("quick", "日常练习", "https://fast.example.org/v1", "deepseek-chat", "test-key-fast"),
             AIProvider("study", "考试精讲", "https://example.com/v1", "qwen-plus", "test-key"),
@@ -138,13 +138,16 @@ class BackupTest {
     fun readIosBackup() {
         val path = System.getenv("IOS_BACKUP")
         org.junit.Assume.assumeTrue(!path.isNullOrBlank())
-        val dir = File("build/backup-test/ios")
-        unzip(File(path!!), dir)
-        val locked = BackupCodec.read(BackupCodec.locate(dir)!!)
-        assertEquals(2, locked.manifest.version)
-        val c = BackupCodec.unlock(locked, fixturePassword)
-        assertEquals("ios", c.manifest.platform)
-        check(c)
+        val inputs = listOfNotNull(path, System.getenv("IOS_LITE_BACKUP"))
+        inputs.forEachIndexed { index, input ->
+            val dir = File("build/backup-test/ios-$index")
+            unzip(File(input), dir)
+            val locked = BackupCodec.read(BackupCodec.locate(dir)!!)
+            assertEquals(2, locked.manifest.version)
+            val c = BackupCodec.unlock(locked, fixturePassword)
+            assertEquals("ios", c.manifest.platform)
+            check(c)
+        }
         println("IOS_BACKUP_OK")
     }
 
