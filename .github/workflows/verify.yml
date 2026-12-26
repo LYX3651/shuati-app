@@ -137,6 +137,7 @@ jobs:
         with: { name: ios-shots, path: ios }
       - env:
           IOS_BACKUP: ${{ github.workspace }}/ios/shots/backup-Shuati.zip
+          IOS_LITE_BACKUP: ${{ github.workspace }}/ios/shots/backup-ShuatiLite.zip
         run: |
           set -o pipefail
           gradle testReleaseUnitTest --tests '*BackupTest*' --no-daemon -i | tee out.log
