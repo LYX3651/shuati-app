@@ -217,7 +217,8 @@ private struct ReportChart: View {
             ForEach(["一","二","三","四","五","六","日"], id: \.self) { label in
                 Text(label).font(.caption).foregroundColor(.secondary)
             }
-            ForEach(0..<report.leading, id: \.self) { _ in Color.clear.frame(height: 35) }
+            // Keep padding IDs disjoint from zero-based day IDs in the same LazyVGrid.
+            ForEach((-report.leading)..<0, id: \.self) { _ in Color.clear.frame(height: 35) }
             ForEach(report.slices.indices, id: \.self) { i in
                 let item = report.slices[i]
                 let ratio = value(item) / peak
@@ -230,6 +231,7 @@ private struct ReportChart: View {
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(i == index ? Color.primary : Color.clear, lineWidth: 1.5))
                 }.buttonStyle(PlainButtonStyle()).disabled(i > report.lastIndex).opacity(i > report.lastIndex ? 0.32 : 1)
                     .accessibilityLabel(Text("\(item.label)日，\(item.count) 题，\(item.duration)"))
+                    .accessibilityIdentifier("report.day.\(i + 1)")
             }
         }
     }
