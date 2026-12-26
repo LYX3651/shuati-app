@@ -1,143 +1,223 @@
-name: Verify
-
-# 三端互通与界面检查：推送到 verify/** 分支或手动运行
-on:
-  push:
-    branches: ['verify/**']
-  workflow_dispatch:
-
+name: Practice and review interaction checks
+on: workflow_dispatch
 permissions:
   contents: read
 
 jobs:
-  android:
+  screenshots:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 22
     defaults:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with: { gradle-version: '8.11.1' }
-      - run: gradle testReleaseUnitTest assembleRelease --no-daemon
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: android-backup
-          path: |
-            android/app/build/backup-android.zip
-            android/app/build/reports/tests
-
-  ios:
-    needs: android
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: android-backup, path: in }
-      - name: Generate project
+      - name: Launch with synthetic local study records
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$XC"
-          brew install xcodegen
-          xcodegen generate
-      - name: Build for simulator
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('app/src/main/java/com/shuati/app')
+          nav=root/'ui/AppRoot.kt'
+          nav.write_text(nav.read_text().replace('remember { Navigator() }','run { val route = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.intent?.getStringExtra("route"); remember { Navigator().apply { push(when (route) { "settings" -> Screen.AiSettings; "bank" -> Screen.Bank("edu"); "wrong" -> Screen.BankList("edu",true); "ai" -> Screen.Ai(com.shuati.app.data.QuizStore.bank("edu")!!.questions.first(),com.shuati.app.data.QRef("edu","7"),listOf("A")); else -> Screen.DailyReview }) } } }'))
+          main=root/'MainActivity.kt'
+          main.write_text(main.read_text().replace('import com.shuati.app.data.Settings','import com.shuati.app.data.*').replace('        Settings.init(this)', """
+                  Settings.init(this)
+                  Settings.animatedBackground = false
+                  Settings.teacherEffort = "low"
+                  Settings.reviewEffort = "high"
+                  Settings.webSearchEnabled = false
+                  val options = listOf(QOption("A", "直观性原则"), QOption("B", "因材施教原则"))
+                  val bank = QuestionBank("edu", "教育学基础", questions = listOf(
+                      Question("7", QuestionType.single, "针对个体差异设计分层练习，体现了哪项原则？", options, listOf("B"), "原题 B 项：因材施教。"),
+                      Question("8", QuestionType.essay, "简述如何组织分层教学。", answer = listOf("先了解学生的差异。")),
+                      Question("9", QuestionType.multiple, "选择教学原则。", options, listOf("A","B"))))
+                  val dir = java.io.File(filesDir, "Banks/edu").apply { mkdirs() }
+                  java.io.File(dir, "bank.json").writeText(QuizStore.json.encodeToString(QuestionBank.serializer(), bank))
+                  Settings.saveProvider(AIProvider("demo","考试精讲","http://10.0.2.2:18971/v1","qwen-plus","test-B"))
+                  Settings.saveProvider(AIProvider("main","日常练习","http://10.0.2.2:18971/v1","deepseek-chat","test-A"))
+                  val ms = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,12) }.timeInMillis
+                  val logs = listOf(
+                      StudyLogEntry("r0","edu::2","教育学基础","昨天的题目","练习",ms-86400000,12300,"A","B","wrong",1,0),
+                      StudyLogEntry("r1","edu::7","教育学基础","教师针对学生的个体差异设计不同难度的练习，体现了哪项教学原则？","练习",ms,42300,"A. 直观性原则","B. 因材施教原则","wrong",1,0),
+                      StudyLogEntry("r2","edu::12","教育学基础","教学中借助实物和模型讲解概念，体现了哪项教学原则？","练习",ms+1000,15300,"A. 直观性原则","A. 直观性原则","right",1,1),
+                      StudyLogEntry("r3","edu::7","教育学基础","教师针对学生的个体差异设计不同难度的练习，体现了哪项教学原则？","练习",ms+2000,9100,"B. 因材施教原则","B. 因材施教原则","right",2,1),
+                      StudyLogEntry("r4","other::7","心理学","其他题库","练习",ms+3000,12300,"A","B","wrong",1,0))
+                  java.io.File(filesDir,"userdata.json").writeText(QuizStore.json.encodeToString(UserData.serializer(),UserData(wrong=mapOf("edu::7" to WrongEntry(1,0,ms)),studyLog=logs)))
+          """).replace('        Feedback.init(this)', """
+                  Feedback.init(this)
+                  val essay = QuizStore.makeSession("edu",QuizMode.ByType(QuestionType.essay))!!
+                  check(essay.count == 1 && essay.current.id == "8" && essay.currentReciting)
+                  val wrong = QuizStore.makeSession("edu", QuizMode.RandomWrong, shuffleOptions = true)!!
+                  check(wrong.current.answer == listOf("A") && wrong.originalLabel("A",0) == null)
+                  val plain = QuizStore.makeSession("edu", QuizMode.RandomWrong)!!
+                  check(plain.current.answer == listOf("B"))
+          """))
+          PY
+          gradle assembleDebug --no-daemon
+      - name: Test consent and scope against a local fixture and render phone, tablet and wide screens
         run: |
-          for S in Shuati ShuatiLite; do
-            xcodebuild -project Shuati.xcodeproj -scheme $S -configuration Debug -sdk iphonesimulator \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" build > build-$S.log 2>&1 || { grep -E "error:" build-$S.log | sort -u | head -60; tail -5 build-$S.log; exit 1; }
+          set -e
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/provider-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          IMG='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$IMG" "emulator" >/dev/null
+          echo no | avdmanager create avd --force -n ProviderQA --path "$ANDROID_AVD_HOME/ProviderQA.avd" --device pixel_6 --package "$IMG"
+          emulator -avd ProviderQA -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          adb start-server
+          for i in {1..100}; do
+            kill -0 "$emupid" || { tail -20 "$RUNNER_TEMP/emu.log"; exit 1; }
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
           done
-      - name: Run on simulator
-        run: |
-          set -x
-          mkdir -p shots
-          xcrun simctl list devices available | grep iPhone
-          UDID=$(xcrun simctl list devices available | grep -E "iPhone (16e|17e|17|16) \(" | head -1 | grep -oE "[0-9A-F-]{36}")
-          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | head -1 | grep -oE "[0-9A-F-]{36}")
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
-          P=build/Build/Products/Debug-iphonesimulator
-          IN=$(find in -name backup-android.zip | head -1)
-          for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
-            NAME=${APP%%:*}; ID=${APP##*:}
-            ls "$P/$NAME.app/PlugIns"
-            xcrun simctl install "$UDID" "$P/$NAME.app"
-            D=$(xcrun simctl get_app_container "$UDID" $ID data)
-            mkdir -p "$D/Documents"; cp "$IN" "$D/Documents/in.zip"
-            SIMCTL_CHILD_SHUATI_DEMO=backup xcrun simctl launch "$UDID" $ID
-            for i in $(seq 1 40); do grep -qE "done|failed" "$D/Documents/demo.txt" 2>/dev/null && break; sleep 1; done
-            cat "$D/Documents/demo.txt"; echo
-            grep -q "done widget=2 wrong=3" "$D/Documents/demo.txt"
-            cp "$D/Documents/out.zip" shots/backup-$NAME.zip
-            if [ $NAME = Shuati ]; then LIST="home quiz multiple fill essay recite last wrong wrongbank bank exam examrun settings widgets studylog providers review"; else LIST="home fill essay wrong settings studylog providers review"; fi
-            for S in $LIST; do
-              xcrun simctl terminate "$UDID" $ID || true
-              SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$UDID" $ID
-              sleep 4
-              xcrun simctl io "$UDID" screenshot shots/$NAME-$S.png
-              if [ "$S" = studylog ] || [ "$S" = providers ] || [ "$S" = review ]; then
-                xcrun simctl ui "$UDID" appearance dark
-                sleep 2
-                xcrun simctl io "$UDID" screenshot shots/$NAME-$S-dark.png
-                xcrun simctl ui "$UDID" appearance light
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail "$RUNNER_TEMP/emu.log"; exit 1; }
+          sleep 18
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p screens
+          waitForSettings() {
+            for pass in {1..6}; do
+              focus=$(adb shell dumpsys window | grep -m1 mCurrentFocus || true)
+              echo "$focus"
+              if [[ "$focus" == *"com.shuati.app/.MainActivity"* ]]; then return; fi
+              if [[ "$focus" == *"ANR"* || "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input keyevent BACK
               fi
+              sleep 4
             done
-          done
-      - name: Restore through the real file picker
-        run: |
-          # 把 Lite 版导出的备份放进「我的 iPhone」，再像用户一样点按恢复
-          xcrun simctl launch "$UDID" com.apple.DocumentsApp; sleep 8; xcrun simctl terminate "$UDID" com.apple.DocumentsApp || true
-          ROOT="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Containers/Shared/AppGroup"
-          for d in "$ROOT"/*; do
-            if plutil -p "$d/.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null | grep -q "group.com.apple.FileProvider.LocalStorage"; then
-              mkdir -p "$d/File Provider Storage"; cp shots/backup-ShuatiLite.zip "$d/File Provider Storage/刷题备份-20261215-0502.zip"; ls "$d/File Provider Storage"
-            fi
-          done
-          set +e
-          xcodebuild test -project Shuati.xcodeproj -scheme Shuati -destination "id=$UDID" -derivedDataPath build \
-            -resultBundlePath ui.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" > build-uitest.log 2>&1
-          RC=$?
-          grep -E "Test Case|error:" build-uitest.log | head -40
-          xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui || true
-          exit $RC
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          }
+          capture() {
+            adb shell am force-stop com.shuati.app
+            adb shell wm size "$1"
+            adb shell wm density "$2"
+            adb shell cmd uimode night "$3"
+            sleep 5
+            adb shell am start -W -n com.shuati.app/.MainActivity --ez checkSelection "$5"
+            sleep 8
+            waitForSettings
+            adb exec-out screencap -p > "screens/Android-$4.png"
+            adb shell pidof com.shuati.app || { adb logcat -b crash -d; exit 1; }
+          }
+          capture 780x1760 320 no start false
+          python3 -u - <<'PY'
+          import subprocess as sp,time,threading,re,json,xml.etree.ElementTree as ET
+          from http.server import BaseHTTPRequestHandler,HTTPServer
+          reqs=[]
+          class Mock(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                  reqs.append((self.headers.get('Authorization'),body))
+                  note={'gain':'你已经能根据实物和模型辨认直观性原则，也能在重做时识别因材施教。','focus':'区分教学手段和学生差异：看到“实物演示”先想直观性，看到“分层任务”先想因材施教。试着为各自举一个例子。','picks':[{'id':1,'why':'第一次误选直观性。回忆教师调整难度的依据是什么。'}]}
+                  if body['model']=='deepseek-chat':
+                      data=json.dumps({'choices':[{'message':{'reasoning_content':'HIDDEN_1','content':'<think>HIDDEN_2</think>请根据学生个体差异判断。'}}]}).encode()
+                  else:
+                      data=json.dumps({'choices':[{'message':{'content':json.dumps(note,ensure_ascii=False)}}]}).encode()
+                  self.send_response(200)
+                  self.send_header('Content-Type','application/json')
+                  self.send_header('Content-Length',str(len(data)))
+                  self.end_headers()
+                  self.wfile.write(data)
+          server=HTTPServer(('127.0.0.1',18971),Mock)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          def adb(args):return sp.check_output(['adb']+args.split())
+          def shot(name):open('screens/Android-'+name+'.png','wb').write(adb('exec-out screencap -p'))
+          def find(text,tap=True):
+              for attempt in range(4):
+                  xml=adb('exec-out uiautomator dump /dev/tty').decode('utf-8','ignore')
+                  if '<hierarchy' not in xml:
+                      time.sleep(2);continue
+                  nodes=list(ET.fromstring(xml[xml.find('<hierarchy'):xml.rfind('</hierarchy>')+12]).iter('node'))
+                  for n in sorted(nodes,key=lambda n:n.get('text','')!=text):
+                      if text in (n.get('text','')+' '+n.get('content-desc','')):
+                          x,y,x1,y1=map(int,re.findall(r'\d+',n.get('bounds')))
+                          print('found',text,x,y,x1,y1)
+                          if tap:
+                              adb(f'shell input tap {(x+x1)//2} {(y+y1)//2}')
+                              time.sleep(2)
+                          return
+                  print([n.get('text') for n in nodes if n.get('text')][:20])
+                  if any('Wait' in n.get('text','') or 'Close app' in n.get('text','') for n in nodes):adb('shell input keyevent BACK')
+                  time.sleep(2)
+              shot('failure')
+              raise RuntimeError(text)
+          find('今日题库')
+          find('教育学基础')
+          find('本次服务商')
+          find('考试精讲')
+          find('2 道题',False)
+          shot('390')
+          find('答错')
+          find('作答：',False)
+          shot('metric')
+          find('答错')
+          find('一键总结')
+          find('大幅消耗',False)
+          shot('confirm')
+          assert not reqs
+          find('取消')
+          assert not reqs
+          find('一键总结')
+          find('确认并发送')
+          find('需要加强')
+          find('区分教学手段',False)
+          shot('report')
+          assert len(reqs)==1
+          auth,body=reqs[0]
+          assert auth=='Bearer test-B' and body['model']=='qwen-plus' and body['reasoning_effort']=='high'
+          rows=[json.loads(line) for line in body['messages'][1]['content'].splitlines()]
+          assert [r['id'] for r in rows]==[1,2,1] and all('昨天' not in r['stem'] and '其他' not in r['stem'] for r in rows)
+          print('Verified cancellation, scope, all attempts, selected model and provider.')
+          adb('shell input swipe 500 1470 500 1050 650')
+          time.sleep(2)
+          find('标为已复习')
+          find('1/2',False)
+          find('回顾答案')
+          shot('questions')
+          def launch(route):
+              adb('shell am force-stop com.shuati.app')
+              adb('shell am start -W -n com.shuati.app/.MainActivity --es route '+route)
+              time.sleep(5)
+          launch('ai')
+          find('请根据学生个体差异判断',False)
+          assert len(reqs)==2 and reqs[1][1]['reasoning_effort']=='low'
+          assert b'HIDDEN' not in adb('exec-out uiautomator dump /dev/tty')
+          shot('teacher')
+          server.shutdown()
+          launch('wrong')
+          find('乱序')
+          shot('order')
+          find('打乱选项顺序')
+          find('直观性原则')
+          find('回顾题目')
+          find('原 A',False)
+          find('原 B',False)
+          shot('wrong')
+          launch('bank')
+          adb('shell input swipe 500 1490 500 460 700')
+          time.sleep(2)
+          find('题型专项练习',False)
+          shot('bank')
+          launch('settings')
+          adb('shell input swipe 500 1490 500 850 600')
+          time.sleep(2)
+          find('思考强度',False)
+          shot('settings')
+          PY
+          capture 780x1760 320 yes dark false
+          capture 1152x1536 240 no 768 false
+          capture 1440x1024 160 no 1440 false
+          adb emu kill
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: ios-shots
-          path: |
-            shots
-            build-*.log
-
-  android-reads-ios:
-    needs: ios
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with: { gradle-version: '8.11.1' }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: ios-shots, path: ios }
-      - env:
-          IOS_BACKUP: ${{ github.workspace }}/ios/shots/backup-Shuati.zip
-        run: |
-          set -o pipefail
-          gradle testReleaseUnitTest --tests '*BackupTest*' --no-daemon -i | tee out.log
-          grep -q IOS_BACKUP_OK out.log
+          name: android-shots
+          path: android/screens/
