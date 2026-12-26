@@ -5,9 +5,28 @@ struct AISettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @State private var editor: AIProvider?
 
+    @ViewBuilder
+    private func intensity(_ title: String, icon: String, value: Binding<String>) -> some View {
+        Toggle(isOn: Binding(get: { !value.wrappedValue.isEmpty },
+                             set: { value.wrappedValue = $0 ? "medium" : "" })) {
+            Label(title, systemImage: icon)
+        }
+        if !value.wrappedValue.isEmpty {
+            Picker(title + "思考强度", selection: value) {
+                Text("低").tag("low")
+                Text("中").tag("medium")
+                Text("高").tag("high")
+            }.pickerStyle(SegmentedPickerStyle())
+        }
+    }
+
     var body: some View {
         Form {
             providers
+            Section(header: Text("自定义思考强度"), footer: Text("关闭时使用服务商默认设置。开启后需模型支持 reasoning_effort；较高强度可能更慢、消耗更多 Token。仅显示最终回答。")) {
+                intensity("AI 老师", icon: "sparkles", value: $settings.teacherEffort)
+                intensity("今日总结", icon: "chart.bar.fill", value: $settings.reviewEffort)
+            }
             Section(header: Text("通用设置"), footer: Text("温度、联网搜索和提示词由所有服务商共用。")) {
                 HStack {
                     Label("温度（创造性）", systemImage: "slider.horizontal.3")

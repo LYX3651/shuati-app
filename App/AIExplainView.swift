@@ -244,9 +244,6 @@ struct MessageBubble: View {
                             .contentTransition(.opacity)
                     }
                 }
-                if !message.reasoning.isEmpty {
-                    ReasoningView(text: message.reasoning, live: streaming && message.content.isEmpty)
-                }
                 if !message.activities.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(message.activities) { ToolActivityRow(activity: $0) }
@@ -254,7 +251,7 @@ struct MessageBubble: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if message.content.isEmpty {
-                    if streaming && message.reasoning.isEmpty { TypingDots() }
+                    if streaming { TypingDots() }
                 } else {
                     RichText(text: message.content, streaming: streaming)
                 }
@@ -271,44 +268,7 @@ extension MessageBubble {
         if let a = message.activities.last(where: { $0.status == .running }) {
             return a.kind == "search" ? "正在联网搜索…" : "正在阅读网页…"
         }
-        if message.content.isEmpty && !message.reasoning.isEmpty { return "正在深度思考…" }
         return message.content.isEmpty ? "正在思考…" : "正在输出…"
-    }
-}
-
-/// 推理模型的思考过程（可折叠）
-struct ReasoningView: View {
-    let text: String
-    let live: Bool
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "brain.head.profile")
-                    Text(live ? "思考中…" : "思考过程")
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            if expanded || live {
-                Text(live ? String(text.suffix(400)) : text)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(expanded ? nil : 6)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
 }
 

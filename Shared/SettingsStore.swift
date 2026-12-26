@@ -42,6 +42,12 @@ final class SettingsStore: ObservableObject {
     var aiModel: String { providers.active?.model ?? "" }
     var aiKey: String { providers.active?.apiKey ?? "" }
     @Published var aiSystemPrompt: String { didSet { defaults.set(aiSystemPrompt, forKey: "aiSystemPrompt") } }
+    static func effort(_ value: String?) -> String {
+        guard let value, ["low", "medium", "high"].contains(value) else { return "" }
+        return value
+    }
+    @Published var teacherEffort: String { didSet { defaults.set(teacherEffort, forKey: "teacherEffort") } }
+    @Published var reviewEffort: String { didSet { defaults.set(reviewEffort, forKey: "reviewEffort") } }
     @Published var aiTemperature: Double { didSet { defaults.set(aiTemperature, forKey: "aiTemperature") } }
 
     /// 允许 AI 联网搜索
@@ -58,6 +64,8 @@ final class SettingsStore: ObservableObject {
         animatedBackground = d.object(forKey: "animatedBackground") as? Bool ?? true
         providers = AIProviders.load(d)
         aiSystemPrompt = d.string(forKey: "aiSystemPrompt") ?? SettingsStore.defaultSystemPrompt
+        teacherEffort = Self.effort(d.string(forKey: "teacherEffort"))
+        reviewEffort = Self.effort(d.string(forKey: "reviewEffort"))
         aiTemperature = d.object(forKey: "aiTemperature") as? Double ?? 0.7
         webSearchEnabled = d.object(forKey: "webSearchEnabled") as? Bool ?? true
         let engine = SearchEngine(rawValue: d.string(forKey: "searchEngine") ?? "") ?? .bocha
@@ -95,7 +103,8 @@ final class SettingsStore: ObservableObject {
                               autoRemoveThreshold: autoRemoveThreshold, autoNextOnCorrect: autoNextOnCorrect,
                               animatedBackground: animatedBackground,
                               aiBaseURL: aiBaseURL, aiModel: aiModel, aiSystemPrompt: aiSystemPrompt,
-                              aiTemperature: (aiTemperature * 100).rounded() / 100, aiKey: aiKey,
+                              aiTemperature: (aiTemperature * 100).rounded() / 100,
+                              teacherEffort: teacherEffort, reviewEffort: reviewEffort, aiKey: aiKey,
                               webSearchEnabled: webSearchEnabled, searchEngine: searchEngine.rawValue, searchKeys: keys,
                               aiProviders: providers)
     }
@@ -112,6 +121,8 @@ final class SettingsStore: ObservableObject {
             providers = .legacy(b.aiBaseURL, b.aiModel, b.aiKey)
         }
         if let v = b.aiSystemPrompt { aiSystemPrompt = v }
+        if let v = b.teacherEffort { teacherEffort = Self.effort(v) }
+        if let v = b.reviewEffort { reviewEffort = Self.effort(v) }
         if let v = b.aiTemperature { aiTemperature = v }
         if let v = b.webSearchEnabled { webSearchEnabled = v }
         for e in SearchEngine.allCases {

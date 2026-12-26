@@ -136,6 +136,7 @@ struct BankQuestionListView: View {
     @EnvironmentObject private var store: QuizStore
     @Environment(\.dismiss) private var dismiss
     @State private var session: QuizSession?
+    @State private var askOrder = false
     @State private var confirmClear = false
     @State private var recite = false
 
@@ -235,7 +236,7 @@ struct BankQuestionListView: View {
                 .tint(kind.color)
 
                 Button {
-                    startPractice(shuffle: true)
+                    if kind == .wrong { askOrder = true } else { startPractice(shuffle: true) }
                 } label: {
                     Label("乱序", systemImage: "shuffle")
                         .font(.headline)
@@ -243,6 +244,7 @@ struct BankQuestionListView: View {
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.glass)
+                .wrongOptionOrder($askOrder) { startPractice(shuffle: true, shuffleOptions: $0) }
             }
             .disabled(refs.isEmpty)
         }
@@ -250,13 +252,13 @@ struct BankQuestionListView: View {
         .glassCard(30, tint: kind.color.opacity(0.08))
     }
 
-    private func startPractice(shuffle: Bool) {
+    private func startPractice(shuffle: Bool, shuffleOptions: Bool = false) {
         Feedback.tap()
         var list = refs
         if shuffle { list.shuffle() }
         guard !list.isEmpty else { return }
-        session = QuizSession(store: store, title: kind == .wrong ? "错题练习" : "收藏练习", mode: kind.mode, bankId: bankId,
-                              refs: list, startIndex: 0, recite: recite)
+        session = QuizSession(store: store, title: kind == .wrong ? "错题练习" : "收藏练习", mode: kind == .wrong && shuffle ? .randomWrong : kind.mode, bankId: bankId,
+                              refs: list, startIndex: 0, recite: recite, shuffleOptions: shuffleOptions)
     }
 }
 

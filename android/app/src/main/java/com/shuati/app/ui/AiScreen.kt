@@ -171,7 +171,6 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
                                 val status = when {
                                     m.activities.any { it.status == ToolActivity.RUNNING && it.kind == "search" } -> "正在联网搜索…"
                                     m.activities.any { it.status == ToolActivity.RUNNING } -> "正在阅读网页…"
-                                    m.content.isEmpty() && m.reasoning.isNotEmpty() -> "正在深度思考…"
                                     m.content.isEmpty() -> "正在思考…"
                                     else -> "正在输出…"
                                 }
@@ -179,16 +178,12 @@ fun AiScreen(question: Question?, ref: QRef?, answer: List<String>?, examId: Str
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        if (m.reasoning.isNotEmpty()) {
-                            ReasoningBox(m.reasoning, live = streamingThis && m.content.isEmpty())
-                            Spacer(Modifier.height(10.dp))
-                        }
                         m.activities.forEach { a ->
                             ActivityRow(a)
                             Spacer(Modifier.height(8.dp))
                         }
                         if (m.content.isEmpty()) {
-                            if (streamingThis && m.reasoning.isEmpty()) TypingDots()
+                            if (streamingThis) TypingDots()
                         } else {
                             RichText(m.content, streaming = streamingThis)
                         }
@@ -302,32 +297,6 @@ private fun AiQuestionSummary(question: Question, answer: List<String>?, favorit
                 Icon(Icons.Rounded.Star, null, tint = dim, modifier = Modifier.size(14.dp))
                 Text(" 已收藏", fontSize = 12.sp, color = dim)
             }
-        }
-    }
-}
-
-@Composable
-private fun ReasoningBox(text: String, live: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
-    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-            .bounceClick(scaleTo = 0.99f) { expanded = !expanded }
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Psychology, null, tint = dim, modifier = Modifier.size(16.dp))
-            Text(if (live) " 思考中…" else " 思考过程", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = dim, modifier = Modifier.weight(1f))
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = dim, modifier = Modifier.size(18.dp))
-        }
-        if (expanded || live) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (live && !expanded) text.takeLast(400) else text,
-                fontSize = 12.sp, lineHeight = 18.sp, color = dim,
-                maxLines = if (expanded) Int.MAX_VALUE else 6
-            )
         }
     }
 }

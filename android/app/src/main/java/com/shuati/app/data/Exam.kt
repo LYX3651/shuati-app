@@ -259,11 +259,12 @@ class ExamSession private constructor(val title: String, val config: ExamConfig,
             return ExamSession("$bankTitle · 模拟考试", config, qs)
         }
 
-        fun prepare(q: Question, ref: QRef, shuffle: Boolean): ExamQuestion {
+        fun prepare(q: Question, ref: QRef, shuffle: Boolean, requireChange: Boolean = false): ExamQuestion {
             if (!shuffle || q.type == QuestionType.judge || q.options.size < 2) {
                 return ExamQuestion(ref, q, q.options.associate { it.key to it.key })
             }
-            val shuffled = q.options.shuffled()
+            val shuffled = q.options.shuffled().toMutableList()
+            if (requireChange && shuffled == q.options) java.util.Collections.swap(shuffled, 0, 1)
             val map = HashMap<String, String>()
             val reverse = HashMap<String, String>()
             val opts = shuffled.mapIndexed { i, o ->

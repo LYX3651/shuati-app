@@ -63,6 +63,23 @@ sealed class StreamEvent {
     data class Tools(val calls: List<ToolCall>) : StreamEvent()
 }
 
+internal class AnswerFilter {
+    private var pending = ""
+    private var hidden = false
+    fun push(text: String, final: Boolean = false): String = buildString {
+        for (c in text) {
+            pending += c
+            val marker = if (hidden) "</think>" else "<think>"
+            while (!marker.startsWith(pending, ignoreCase = true)) {
+                if (!hidden) append(pending.first())
+                pending = pending.drop(1)
+            }
+            if (marker.equals(pending, ignoreCase = true)) { pending = ""; hidden = !hidden }
+        }
+        if (final && !hidden) { append(pending); pending = "" }
+    }
+}
+
 /** OpenAI 兼容的流式对话 */
 object AiClient {
     private val client = OkHttpClient.Builder()
@@ -79,19 +96,24 @@ object AiClient {
 
     /** 兼容旧调用：只关心正文 */
     fun stream(messages: List<ChatMessage>, provider: AIProvider, maxTokens: Int? = null,
-               temperature: Double = Settings.aiTemperature.toDouble()): Flow<StreamEvent> =
-        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, provider, maxTokens, temperature)
+               temperature: Double = Settings.aiTemperature.toDouble(), effort: String = ""): Flow<StreamEvent> =
+        streamEvents(JSONArray().apply { messages.forEach { put(it.toJson()) } }, null, provider, maxTokens, temperature, effort)
 
     fun streamEvents(messages: JSONArray, tools: JSONArray?, provider: AIProvider?, maxTokens: Int? = null,
-                     temperature: Double = Settings.aiTemperature.toDouble()): Flow<StreamEvent> = flow {
+                     temperature: Double = Settings.aiTemperature.toDouble(), effort: String = ""): Flow<StreamEvent> = flow {
         if (provider == null || !provider.configured) throw AiException("还没有配置 AI 接口，请到「设置 → AI 讲解接口」填写 API 地址、密钥和模型")
         val url = endpoint(provider.baseURL) ?: throw AiException("API 地址格式不正确")
         val key = provider.apiKey.trim()
         val body = JSONObject().apply {
             put("model", provider.model.trim())
             put("stream", true)
-            put("temperature", temperature)
-            if (maxTokens != null) put("max_tokens", maxTokens)
+            if (effort.isEmpty()) {
+                put("temperature", temperature)
+                if (maxTokens != null) put("max_tokens", maxTokens)
+            } else {
+                put("reasoning_effort", effort)
+                if (maxTokens != null) put(if (provider.endpointURL?.host == "api.openai.com") "max_completion_tokens" else "max_tokens", 8192)
+            }
             put("messages", messages)
             if (tools != null && tools.length() > 0) {
                 put("tools", tools)
@@ -131,6 +153,7 @@ object AiClient {
                 }
             }
 
+            val filter = AnswerFilter()
             suspend fun handle(m: JSONObject) {
                 (m.optString("reasoning_content").takeIf { it.isNotEmpty() && it != "null" }
                     ?: m.optString("reasoning").takeIf { it.isNotEmpty() && it != "null" })?.let {
@@ -138,7 +161,9 @@ object AiClient {
                 }
                 m.optJSONArray("tool_calls")?.let { got = true; collect(it) }
                 m.optString("content").takeIf { it.isNotEmpty() && it != "null" }?.let {
-                    got = true; emit(StreamEvent.Content(it))
+                    got = true
+                    val visible = filter.push(it)
+                    if (visible.isNotEmpty()) emit(StreamEvent.Content(visible))
                 }
             }
 
@@ -162,6 +187,8 @@ object AiClient {
                 if (m != null) handle(m)
                 if (!got) throw AiException("AI 没有返回内容")
             }
+            val tail = filter.push("", final = true)
+            if (tail.isNotEmpty()) emit(StreamEvent.Content(tail))
             val calls = parts.values.filter { it.name.isNotEmpty() }.mapIndexed { i, c ->
                 if (c.id.isEmpty()) c.copy(id = "call_${i}_${System.currentTimeMillis()}") else c
             }
@@ -260,7 +287,7 @@ class AiChat private constructor(
         if (messages.isNotEmpty()) return
         messages += ChatMessage("system", Settings.aiPrompt, hidden = true)
         messages += ChatMessage("user", firstPrompt(), hidden = true)
-        val cached = loadCache()
+        val cached = loadCache()?.let { AnswerFilter().push(it, final = true) }
         questionRef?.let { QuizStore.recordAI(if (cached.isNullOrEmpty()) "ask" else "cache", it, logID) }
         if (!cached.isNullOrEmpty()) messages += ChatMessage("assistant", cached) else run()
     }
@@ -331,15 +358,14 @@ class AiChat private constructor(
                     val reasoning = StringBuilder()
                     var calls = emptyList<ToolCall>()
                     try {
-                        AiClient.streamEvents(api, if (useTools) AiTools.definitions() else null, provider).collect { ev ->
+                        AiClient.streamEvents(api, if (useTools) AiTools.definitions() else null, provider, effort = Settings.teacherEffort).collect { ev ->
                             when (ev) {
                                 is StreamEvent.Content -> {
                                     text.append(ev.text)
                                     update(aid) { it.copy(content = it.content + ev.text) }
                                 }
                                 is StreamEvent.Reasoning -> {
-                                    reasoning.append(ev.text)
-                                    update(aid) { it.copy(reasoning = it.reasoning + ev.text) }
+                                    if (useTools) reasoning.append(ev.text)
                                 }
                                 is StreamEvent.Tools -> calls = ev.calls
                             }

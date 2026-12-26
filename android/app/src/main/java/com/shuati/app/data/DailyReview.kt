@@ -11,6 +11,8 @@ import kotlin.math.sqrt
 data class ReviewBank(val id: String, val name: String, val day: Long, val end: Long, val rows: List<StudyLogEntry>) {
     val count = rows.distinctBy { it.key }.size
 
+    fun asked(row: StudyLogEntry) = row.ai.any { it.kind != "cache" && it.at in day until end }
+
     companion object {
         fun today(log: List<StudyLogEntry>, now: Long = System.currentTimeMillis()): List<ReviewBank> {
             val calendar = Calendar.getInstance().apply {
@@ -46,7 +48,7 @@ data class ReviewReport(val notes: ReviewNotes, val items: List<ReviewItem>) {
 
 data class ReviewBatch(val lines: String, val ids: Set<Int>)
 
-class ReviewPlan(val bank: ReviewBank, val provider: AIProvider) {
+class ReviewPlan(val bank: ReviewBank, val provider: AIProvider, val effort: String = "") {
     @Serializable
     private data class Input(
         val id: Int, val stem: String, val choice: String, val expected: String, val result: String,
@@ -74,7 +76,7 @@ class ReviewPlan(val bank: ReviewBank, val provider: AIProvider) {
         for (row in bank.rows) {
             val id = index.getValue(row.key)
             val input = Input(id, row.stem, row.choice, row.expected, row.result, row.durationMs.coerceAtLeast(0) / 1000,
-                row.ai.any { it.kind != "cache" && it.at in bank.day until bank.end })
+                bank.asked(row))
             val line = json.encodeToString(Input.serializer(), input)
             if (buffer.length + line.length > 10000) flush()
             ids.add(id)
@@ -145,7 +147,7 @@ class ReviewPlan(val bank: ReviewBank, val provider: AIProvider) {
                 progress("$label  ${completed + 1} / $requests")
                 val reply = StringBuilder()
                 AiClient.stream(listOf(ChatMessage("system", instruction), ChatMessage("user", batch.lines)),
-                    provider, maxTokens = 2200, temperature = 0.2).collect { event ->
+                    provider, maxTokens = 2200, temperature = 0.2, effort = effort).collect { event ->
                     if (event is StreamEvent.Content) reply.append(event.text)
                 }
                 notes += decode(reply.toString(), batch)

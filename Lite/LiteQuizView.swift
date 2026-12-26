@@ -50,7 +50,7 @@ struct LiteQuizView: View {
             }
             .background(
                 EmptyView().sheet(isPresented: $showAI) {
-                    LiteAIView(question: session.current, ref: session.currentRef, userAnswer: session.answers[session.index], logID: session.clock.logID(session.index))
+                    LiteAIView(question: session.teacherQuestion, ref: session.currentRef, userAnswer: session.teacherAnswer, logID: session.clock.logID(session.index))
                         .environmentObject(settings)
                         .environmentObject(store)
                 }
@@ -195,7 +195,7 @@ struct LiteQuestionContent: View {
             }
 
             ForEach(q.options) { opt in
-                LiteOptionRow(option: opt, state: session.optionState(opt.key)) {
+                LiteOptionRow(option: opt, state: session.optionState(opt.key), original: session.originalLabel(opt.key, at: session.index)) {
                     onTap(opt.key)
                 }
             }
@@ -295,6 +295,7 @@ private func rateButton(_ title: String, _ color: Color, action: @escaping () ->
 struct LiteOptionRow: View {
     let option: QOption
     let state: OptionState
+    var original: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -310,6 +311,9 @@ struct LiteOptionRow: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if let original {
+                    Text("原 " + original).font(.caption.bold()).foregroundColor(.secondary).fixedSize()
+                }
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 12).fill(fill))

@@ -1,4 +1,16 @@
 import SwiftUI
+
+extension View {
+    func wrongOptionOrder(_ showing: Binding<Bool>, start: @escaping (Bool) -> Void) -> some View {
+        actionSheet(isPresented: showing) {
+            ActionSheet(title: Text("要打乱选项顺序吗？"),
+                        message: Text("题目都会乱序。打乱单选、多选的选项后，答错会显示原标号，方便对照解析。"),
+                        buttons: [.default(Text("保留原顺序")) { start(false) },
+                                  .default(Text("打乱选项顺序")) { start(true) },
+                                  .cancel(Text("取消"))])
+        }
+    }
+}
 import ActivityKit
 
 struct StudyLogSettings: View {
@@ -35,7 +47,7 @@ private enum HistoryFilter: String, CaseIterable {
     }
 }
 
-private enum LogFormat {
+enum LogFormat {
     private static func make(_ format: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")

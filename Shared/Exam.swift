@@ -250,12 +250,15 @@ final class ExamSession: ObservableObject, Identifiable {
     }
 
     /// 打乱选项并重新编号（判断题保持原顺序）
-    static func prepare(_ q: Question, ref: QRef, shuffle: Bool) -> ExamQuestion {
+    static func prepare(_ q: Question, ref: QRef, shuffle: Bool, requireChange: Bool = false) -> ExamQuestion {
         guard shuffle, q.type != .judge, q.options.count > 1 else {
             return ExamQuestion(ref: ref, question: q, keyMap: Dictionary(uniqueKeysWithValues: q.options.map { ($0.key, $0.key) }))
         }
         let letters = (0..<q.options.count).map { String(UnicodeScalar(UInt8(65 + min($0, 25)))) }
-        let shuffled = q.options.shuffled()
+        var shuffled = q.options.shuffled()
+        if requireChange && shuffled.map(\.key) == q.options.map(\.key) {
+            shuffled.swapAt(0, 1)
+        }
         var map: [String: String] = [:]
         var reverse: [String: String] = [:]
         var opts: [QOption] = []

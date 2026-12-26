@@ -123,6 +123,7 @@ sealed class QuizMode(val title: String) {
     data object Sequential : QuizMode("顺序练习")
     data object Random : QuizMode("随机练习")
     data class Chapter(val name: String) : QuizMode(name)
+    data class ByType(val type: QuestionType) : QuizMode(type.title + "专项")
     data object Wrong : QuizMode("错题练习")
     data object RandomWrong : QuizMode("错题随机练习")
     data object Favorites : QuizMode("收藏练习")

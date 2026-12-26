@@ -87,9 +87,9 @@ struct QuizView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showAI) {
-            AIExplainView(question: session.current,
+            AIExplainView(question: session.teacherQuestion,
                           ref: session.currentRef,
-                          userAnswer: session.answers[session.index], logID: session.clock.logID(session.index))
+                          userAnswer: session.teacherAnswer, logID: session.clock.logID(session.index))
         }
     }
 
@@ -348,7 +348,7 @@ struct QuestionPage: View {
                         ForEach(q.options) { opt in
                             OptionRow(option: opt,
                                       state: session.optionState(opt.key, at: index),
-                                      isJudge: q.type == .judge) {
+                                      isJudge: q.type == .judge, original: session.originalLabel(opt.key, at: index)) {
                                 onTapOption(opt.key)
                             }
                         }
@@ -500,6 +500,7 @@ struct OptionRow: View {
     let option: QOption
     let state: OptionState
     let isJudge: Bool
+    var original: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -527,6 +528,9 @@ struct OptionRow: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if let original {
+                    Text("原 " + original).font(.caption.bold()).foregroundStyle(.secondary).fixedSize()
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)

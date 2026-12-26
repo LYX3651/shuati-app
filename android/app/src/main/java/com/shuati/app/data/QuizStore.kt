@@ -458,7 +458,7 @@ object QuizStore {
 
     // region 会话
 
-    fun makeSession(bankId: String?, mode: QuizMode, recite: Boolean = false, custom: List<QRef>? = null, title: String? = null): QuizSession? {
+    fun makeSession(bankId: String?, mode: QuizMode, recite: Boolean = false, custom: List<QRef>? = null, title: String? = null, shuffleOptions: Boolean = false): QuizSession? {
         var start = 0
         val list: List<QRef> = when (mode) {
             QuizMode.Sequential -> {
@@ -466,6 +466,10 @@ object QuizStore {
                 refs(id).also { start = sequenceIndex(id).coerceIn(0, (it.size - 1).coerceAtLeast(0)) }
             }
             QuizMode.Random -> (if (bankId != null) refs(bankId) else banks.flatMap { refs(it.id) }).shuffled()
+            is QuizMode.ByType -> {
+                val b = bank(bankId ?: return null) ?: return null
+                b.questions.filter { it.type == mode.type }.map { QRef(b.id, it.id) }
+            }
             is QuizMode.Chapter -> {
                 val b = bank(bankId ?: return null) ?: return null
                 b.questions.filter { it.chapter == mode.name }.map { QRef(b.id, it.id) }
@@ -482,7 +486,7 @@ object QuizStore {
             bankId != null -> "${bank(bankId)?.title ?: ""} · ${mode.title}"
             else -> mode.title
         }
-        return QuizSession(t, mode, bankId, list, start, recite)
+        return QuizSession(t, mode, bankId, list, start, recite, shuffleOptions)
     }
 
     // endregion

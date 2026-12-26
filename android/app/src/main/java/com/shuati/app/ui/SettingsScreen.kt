@@ -41,6 +41,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -271,6 +273,21 @@ fun AiSettingsScreen() {
 }
 
 @Composable
+private fun EffortRow(title: String, icon: ImageVector, value: String, change: (String) -> Unit) {
+    SettingRow(icon, C.Violet, title) {
+        Switch(value.isNotEmpty(), { change(if (it) "medium" else "") },
+            colors = SwitchDefaults.colors(checkedTrackColor = C.Accent))
+    }
+    if (value.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("low" to "低", "medium" to "中", "high" to "高").forEach { (key, label) ->
+                FilterChip(value == key, { change(key) }, { Text(label) }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
 private fun AiSettingsContent() {
     var engineMenu by remember { mutableStateOf(false) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -286,6 +303,10 @@ private fun AiSettingsContent() {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             ProviderList()
+            Section("自定义思考强度", "关闭时使用服务商默认设置。开启后需模型支持 reasoning_effort；较高强度可能更慢、消耗更多 Token。仅显示最终回答。") {
+                EffortRow("AI 老师", Icons.Rounded.AutoAwesome, Settings.teacherEffort) { Settings.teacherEffort = it }
+                EffortRow("今日总结", Icons.Rounded.BarChart, Settings.reviewEffort) { Settings.reviewEffort = it }
+            }
             Section("通用设置", "温度、联网搜索和提示词由所有服务商共用。") {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

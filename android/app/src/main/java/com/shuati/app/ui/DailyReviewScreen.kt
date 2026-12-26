@@ -1,6 +1,7 @@
 package com.shuati.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -106,6 +107,7 @@ private fun ReviewContent() {
         }
     }
 
+    if (report == null) TrainingPanel(bank)
     if (busy) {
         Row(Modifier.fillMaxWidth().glass(22.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -119,7 +121,7 @@ private fun ReviewContent() {
         }
     } else {
         error?.let { Text(it, Modifier.fillMaxWidth().glass(20.dp).padding(16.dp), fontSize = 14.sp) }
-        report?.let { ReportContent(it) }
+        report?.let { ReportContent(it); TrainingPanel(bank) }
         if (provider != null) {
             GlassButton(if (report == null) "一键总结" else "重新生成", Icons.Rounded.AutoAwesome,
                 Modifier.fillMaxWidth(), prominent = true) {
@@ -129,7 +131,7 @@ private fun ReviewContent() {
                     error = "日期已变更，请重新选择题库。"
                 } else {
                     error = null
-                    pending = ReviewPlan(bank, provider)
+                    pending = ReviewPlan(bank, provider, Settings.reviewEffort)
                 }
             }
         }
@@ -196,17 +198,111 @@ private fun ReviewPicker(icon: ImageVector, caption: String, title: String, deta
 }
 
 @Composable
-private fun ReportContent(report: ReviewReport) {
-    Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("今天学到了什么", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(report.notes.gain)
-        HorizontalDivider(color = secondaryInk.copy(alpha = 0.15f))
-        Text("需要加强", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(report.notes.focus)
+private fun TrainingPanel(bank: ReviewBank) {
+    val rows = bank.rows
+    val right = remember(bank) { rows.filter { it.result == "right" } }
+    val wrong = remember(bank) { rows.filter { it.result == "wrong" } }
+    val asked = remember(bank) { rows.filter { bank.asked(it) } }
+    val graded = right.size + wrong.size
+    val ratio = if (graded == 0) 0f else right.size.toFloat() / graded
+    var selected by remember(bank) { mutableStateOf("") }
+    var page by remember(bank) { mutableIntStateOf(0) }
+    fun choose(label: String) {
+        Feedback.select()
+        page = 0
+        selected = if (selected == label) "" else label
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("重点复习 · ${report.items.size} 题", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text("含总结约 ${report.minutes} 分钟", fontSize = 12.sp, color = secondaryInk)
+    Column(Modifier.fillMaxWidth().glass(24.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.BarChart, null, tint = C.Accent, modifier = Modifier.size(21.dp))
+            Text("今日训练", Modifier.weight(1f).padding(start = 6.dp), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("点指标看记录", fontSize = 12.sp, color = secondaryInk)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                Ring(ratio, Modifier.fillMaxSize(), 8.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (graded == 0) "—" else "${Math.round(ratio * 100)}%", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("正确率", fontSize = 11.sp, color = secondaryInk)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Metric("答对", "${right.size} 次", Icons.Rounded.CheckCircle, C.Correct, selected, ::choose)
+                    Metric("答错", "${wrong.size} 次", Icons.Rounded.Cancel, C.Wrong, selected, ::choose)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Metric("思考用时", durationText(rows.sumOf { it.durationMs.coerceAtLeast(0) }), Icons.Rounded.Timer, C.Accent, selected, ::choose)
+                    Metric("问过 AI", "${asked.size} 条", Icons.Rounded.AutoAwesome, C.Violet, selected, ::choose)
+                }
+            }
+        }
+        if (selected.isNotEmpty()) {
+            HorizontalDivider(color = secondaryInk.copy(alpha = 0.15f))
+            val records = when (selected) {
+                "答对" -> right
+                "答错" -> wrong
+                "问过 AI" -> asked
+                else -> remember(bank) { rows.sortedByDescending { it.durationMs } }
+            }
+            val row = records.getOrNull(page)
+            if (row == null) Text("该指标下暂无记录", fontSize = 14.sp, color = secondaryInk)
+            else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(java.util.Date(row.at))
+                    Text(time + " · " + durationText(row.durationMs), Modifier.weight(1f), fontSize = 12.sp)
+                    IconButton({ page-- }, enabled = page > 0) { Icon(Icons.Rounded.ChevronLeft, "上一条") }
+                    Text("${page + 1}/${records.size}", fontSize = 12.sp)
+                    IconButton({ page++ }, enabled = page < records.lastIndex) { Icon(Icons.Rounded.ChevronRight, "下一条") }
+                }
+                Text(row.stem, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("作答：" + row.choice.ifEmpty { "未作答" }, fontSize = 14.sp)
+                if (row.expected.isNotEmpty()) Text("参考答案：" + row.expected, fontSize = 14.sp, color = secondaryInk)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Metric(label: String, value: String, icon: ImageVector, color: Color, selected: String, choose: (String) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.weight(1f).background(color.copy(alpha = if (selected == label) 0.20f else 0.08f), shape)
+        .border(1.dp, if (selected == label) color else Color.Transparent, shape)
+        .clickable { choose(label) }.padding(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(icon, null, Modifier.size(15.dp), tint = color)
+            Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = secondaryInk)
+        }
+        Text(value, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ReportContent(report: ReviewReport) {
+    var focus by remember(report) { mutableStateOf(false) }
+    var completed by remember(report) { mutableStateOf(emptySet<Int>()) }
+    Column(Modifier.fillMaxWidth().glass(24.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().background(C.Accent.copy(alpha = 0.08f), RoundedCornerShape(16.dp)).padding(4.dp)) {
+            listOf("今日收获", "需要加强").forEachIndexed { i, label ->
+                val active = focus == (i == 1)
+                Row(Modifier.weight(1f).background(if (active) C.Accent else Color.Transparent, RoundedCornerShape(12.dp))
+                    .clickable { focus = i == 1 }.padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val ink = if (active) Color.White else secondaryInk
+                    Icon(if (i == 0) Icons.Rounded.AutoAwesome else Icons.Rounded.TrackChanges, null, Modifier.size(16.dp), tint = ink)
+                    Text(" " + label, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+        }
+        Text(if (focus) report.notes.focus else report.notes.gain, lineHeight = 25.sp)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("重点复习 · ${completed.size}/${report.items.size}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("含总结约 ${report.minutes} 分钟", fontSize = 12.sp, color = secondaryInk)
+        }
+        LinearProgressIndicator(progress = { completed.size.toFloat() / report.items.size.coerceAtLeast(1) },
+            modifier = Modifier.fillMaxWidth(), color = C.Correct, trackColor = C.Accent.copy(alpha = 0.12f))
     }
     report.items.forEach { item ->
         var open by remember(item) { mutableStateOf(false) }
@@ -218,6 +314,14 @@ private fun ReportContent(report: ReviewReport) {
             }
             Text(item.row.stem, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(item.why, color = secondaryInk, fontSize = 14.sp)
+            val done = item.id in completed
+            Row(Modifier.fillMaxWidth().clickable {
+                Feedback.select()
+                completed = if (done) completed - item.id else completed + item.id
+            }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (done) C.Correct else C.Accent)
+                Text(if (done) " 已复习" else " 标为已复习", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
             Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (open) "收起答案" else "回顾答案", Modifier.weight(1f), fontSize = 14.sp)
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)

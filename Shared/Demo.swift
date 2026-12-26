@@ -24,6 +24,28 @@ enum Demo {
 
     static func reviewDate() -> Date { Date(timeIntervalSince1970: 1_765_100_000) }
 
+    private static func checkPractice(_ store: QuizStore) -> Bool {
+        var filter = AnswerFilter()
+        guard filter.push("<thi").isEmpty, filter.push("nk>private</th").isEmpty,
+              filter.push("ink>答案<think>hidden</think>") == "答案",
+              AnswerFilter.visible("x < 2") == "x < 2",
+              AnswerFilter.visible("<think>unfinished").isEmpty else { return false }
+        for bank in store.banks {
+            for type in QuestionType.allCases {
+                let questions = bank.questions.filter { $0.type == type }
+                let session = store.makeSession(bankId: bank.id, mode: .byType(type))
+                guard (session?.questions ?? []) == questions else { return false }
+                guard let first = questions.first, first.options.count > 1,
+                      type == .single || type == .multiple else { continue }
+                let ref = QRef(bankId: bank.id, questionId: first.id)
+                let item = ExamSession.prepare(first, ref: ref, shuffle: true, requireChange: true)
+                guard item.question.options != first.options, item.originalKeys(item.question.answer) == first.answer.sorted(),
+                      ExamSession.prepare(first, ref: ref, shuffle: false).question == first else { return false }
+            }
+        }
+        return true
+    }
+
     private static func checkDailyReview(_ logs: [StudyLogEntry], provider: AIProvider) throws -> Bool {
         let banks = ReviewBank.today(logs, now: reviewDate())
         guard let bank = banks.first(where: { $0.id == "law-2026" }), bank.rows.count == 1,
@@ -80,6 +102,7 @@ enum Demo {
                 settings.selectProvider("study")
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
+                guard checkPractice(store) else { log("failed practice"); return }
                 guard let provider = profiles.active,
                       (try? checkDailyReview(store.user.studyLog, provider: provider)) == true
                 else { log("failed daily review"); return }

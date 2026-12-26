@@ -5,6 +5,7 @@ struct BankDetailView: View {
     @EnvironmentObject private var store: QuizStore
     @Environment(\.dismiss) private var dismiss
     @State private var session: QuizSession?
+    @State private var askOrder = false
     @State private var recite = false
     @State private var showChapters = false
     @State private var confirmReset = false
@@ -78,7 +79,7 @@ struct BankDetailView: View {
                 }
                 .appearAnimation(delay: 0.1)
 
-                Button { start(.randomWrong) } label: {
+                Button { if stats.wrongBook > 0 { askOrder = true } else { start(.randomWrong) } } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "shuffle").foregroundStyle(Theme.wrong)
                         Text("错题随机练习").font(.headline)
@@ -92,6 +93,13 @@ struct BankDetailView: View {
                 .buttonStyle(.plain)
                 .glassCard(22, tint: Theme.wrong.opacity(0.08), interactive: true)
 
+                .wrongOptionOrder($askOrder) { start(.randomWrong, shuffleOptions: $0) }
+
+                HStack {
+                    Label("题型专项练习", systemImage: "square.grid.2x2.fill").font(.headline)
+                    Spacer()
+                    Text("点选题型开始").font(.caption).foregroundStyle(.secondary)
+                }
                 typeBreakdown(bank)
                     .appearAnimation(delay: 0.15)
             }
@@ -179,20 +187,23 @@ struct BankDetailView: View {
             .filter { $0.1 > 0 }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
             ForEach(Array(counts.enumerated()), id: \.offset) { _, item in
-                VStack(spacing: 6) {
-                    TypeBadge(type: item.0)
-                    Text("\(item.1) 题").font(.subheadline.weight(.semibold))
+                Button { start(.byType(item.0)) } label: {
+                    VStack(spacing: 6) {
+                        TypeBadge(type: item.0)
+                        Label("\(item.1) 题", systemImage: "play.fill").font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14).contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .glassCard(20)
+                .buttonStyle(.plain)
+                .glassCard(20, interactive: true)
             }
         }
     }
 
-    private func start(_ mode: QuizMode) {
+    private func start(_ mode: QuizMode, shuffleOptions: Bool = false) {
         Feedback.tap()
-        if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite) {
+        if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite, shuffleOptions: shuffleOptions) {
             session = s
         } else {
             switch mode {

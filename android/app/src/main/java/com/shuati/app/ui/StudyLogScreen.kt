@@ -107,7 +107,7 @@ private class LogSnapshot(log: List<StudyLogEntry>) {
     }
 }
 
-private fun durationText(ms: Long): String {
+internal fun durationText(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
     return when {
         seconds >= 3600 -> "${seconds / 3600}小时${seconds % 3600 / 60}分"

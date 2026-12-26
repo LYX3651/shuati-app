@@ -535,7 +535,7 @@ final class QuizStore: ObservableObject {
 
     // MARK: - 会话
 
-    func makeSession(bankId: String?, mode: QuizMode, recite: Bool = false, refs customRefs: [QRef]? = nil) -> QuizSession? {
+    func makeSession(bankId: String?, mode: QuizMode, recite: Bool = false, refs customRefs: [QRef]? = nil, shuffleOptions: Bool = false) -> QuizSession? {
         var refs: [QRef] = []
         var startIndex = 0
         switch mode {
@@ -546,6 +546,9 @@ final class QuizStore: ObservableObject {
         case .random:
             if let id = bankId { refs = self.refs(for: id) } else { refs = banks.flatMap { self.refs(for: $0.id) } }
             refs.shuffle()
+        case .byType(let type):
+            guard let id = bankId, let b = bank(id) else { return nil }
+            refs = b.questions.filter { $0.type == type }.map { QRef(bankId: id, questionId: $0.id) }
         case .chapter(let c):
             guard let id = bankId, let b = bank(id) else { return nil }
             refs = b.questions.filter { $0.chapter == c }.map { QRef(bankId: id, questionId: $0.id) }
@@ -566,7 +569,7 @@ final class QuizStore: ObservableObject {
         } else {
             title = mode.title
         }
-        return QuizSession(store: self, title: title, mode: mode, bankId: bankId, refs: refs, startIndex: startIndex, recite: recite)
+        return QuizSession(store: self, title: title, mode: mode, bankId: bankId, refs: refs, startIndex: startIndex, recite: recite, shuffleOptions: shuffleOptions)
     }
 
     // MARK: - 导入

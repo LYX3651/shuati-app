@@ -9,6 +9,12 @@ struct ReviewBank: Identifiable {
     let rows: [StudyLogEntry]
     var count: Int { Set(rows.map(\.key)).count }
 
+    func asked(_ row: StudyLogEntry) -> Bool {
+        let lower = Int64(day.timeIntervalSince1970 * 1000)
+        let upper = Int64(end.timeIntervalSince1970 * 1000)
+        return row.ai.contains { $0.kind != "cache" && $0.at >= lower && $0.at < upper }
+    }
+
     static func today(_ logs: [StudyLogEntry], now: Date = Date(), calendar: Calendar = .current) -> [Self] {
         let start = calendar.startOfDay(for: now)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
@@ -66,6 +72,7 @@ struct ReviewPlan: Identifiable {
     let id = UUID()
     let bank: ReviewBank
     let provider: AIProvider
+    let effort: String
     let questions: [[StudyLogEntry]]
     let batches: [ReviewBatch]
     let limit: Int
@@ -78,11 +85,10 @@ struct ReviewPlan: Identifiable {
         let asked: Bool
     }
 
-    init(bank: ReviewBank, provider: AIProvider) throws {
+    init(bank: ReviewBank, provider: AIProvider, effort: String = "") throws {
+        self.effort = effort
         self.bank = bank
         self.provider = provider
-        let lower = Int64(bank.day.timeIntervalSince1970 * 1000)
-        let upper = Int64(bank.end.timeIntervalSince1970 * 1000)
         var index: [String: Int] = [:]
         var groups: [[StudyLogEntry]] = []
         var chunks: [ReviewBatch] = []
@@ -94,7 +100,7 @@ struct ReviewPlan: Identifiable {
             groups[id - 1].append(row)
             let data = Input(id: id, stem: row.stem, choice: row.choice, expected: row.expected,
                              result: row.result, seconds: max(0, row.durationMs) / 1000,
-                             asked: row.ai.contains { $0.kind != "cache" && $0.at >= lower && $0.at < upper })
+                             asked: bank.asked(row))
             let line = String(decoding: try encoder.encode(data), as: UTF8.self)
             if !chunk.ids.isEmpty && chunk.lines.utf16.count + line.utf16.count > 10000 {
                 chunks.append(chunk)
@@ -231,6 +237,6 @@ final class ReviewRunner: ObservableObject {
         task = stream
         stream.start(apiMessages: [["role": "system", "content": plan.instruction],
                                    ["role": "user", "content": batch.lines]],
-                     tools: nil, provider: plan.provider, temperature: 0.2, maxTokens: 2200)
+                     tools: nil, provider: plan.provider, temperature: 0.2, maxTokens: 2200, effort: plan.effort)
     }
 }

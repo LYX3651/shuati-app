@@ -48,6 +48,8 @@ data class BackupSettings(
     val aiModel: String? = null,
     val aiSystemPrompt: String? = null,
     val aiTemperature: Double? = null,
+    val teacherEffort: String? = null,
+    val reviewEffort: String? = null,
     val aiKey: String? = null,
     val webSearchEnabled: Boolean? = null,
     val searchEngine: String? = null,

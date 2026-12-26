@@ -43,6 +43,7 @@ struct DailyReviewView: View {
                 if let bank {
                     selection(bank)
                         .disabled(runner.progress != nil)
+                    if runner.report == nil { TrainingPanel(bank: bank).id(bank.id) }
                     if let progress = runner.progress {
                         HStack(spacing: 12) {
                             ProgressView()
@@ -55,7 +56,10 @@ struct DailyReviewView: View {
                             Text(message).font(.subheadline).foregroundColor(.primary)
                                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).logSurface(20)
                         }
-                        if let report = runner.report { results(report) }
+                        if let report = runner.report {
+                            ReviewResults(report: report)
+                            TrainingPanel(bank: bank).id(bank.id)
+                        }
                         if let provider {
                             Button(action: { prepare(bank, provider) }) {
                                 Label(runner.report == nil ? "一键总结" : "重新生成", systemImage: "sparkles")
@@ -106,7 +110,7 @@ struct DailyReviewView: View {
         guard Calendar.current.isDate(bank.day, inSameDayAs: now()) else {
             runner.reset(); refresh(); notice = "日期已变更，请重新选择题库。"; return
         }
-        do { pending = try ReviewPlan(bank: bank, provider: provider) }
+        do { pending = try ReviewPlan(bank: bank, provider: provider, effort: settings.reviewEffort) }
         catch { notice = "整理日志失败，请重新打开今日收获。" }
     }
 
@@ -174,29 +178,132 @@ struct DailyReviewView: View {
         }.multilineTextAlignment(.leading).contentShape(Rectangle())
     }
 
+}
+
+private struct TrainingPanel: View {
+    let bank: ReviewBank
+    @State private var selected: String?
+    @State private var page = 0
+
+    var body: some View {
+        let right = bank.rows.filter { $0.result == "right" }
+        let wrong = bank.rows.filter { $0.result == "wrong" }
+        let asked = bank.rows.filter { bank.asked($0) }
+        let graded = right.count + wrong.count
+        let ratio = graded == 0 ? 0 : Double(right.count) / Double(graded)
+        let duration = bank.rows.reduce(Int64(0)) { $0 + max(0, $1.durationMs) }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("今日训练", systemImage: "chart.bar.fill").font(.headline)
+                Spacer()
+                Text("点指标看记录").font(.caption).foregroundColor(.secondary)
+            }
+            HStack(spacing: 16) {
+                ZStack {
+                    StudyLogStyle.ring(ratio)
+                    VStack(spacing: 0) {
+                        Text(graded == 0 ? "—" : "\(Int((ratio * 100).rounded()))%")
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                        Text("正确率").font(.caption2).foregroundColor(.secondary)
+                    }
+                }.frame(width: 86, height: 86)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        metric("答对", "\(right.count) 次", "checkmark.circle.fill", StudyLogStyle.correct)
+                        metric("答错", "\(wrong.count) 次", "xmark.circle.fill", StudyLogStyle.wrong)
+                    }
+                    HStack(spacing: 8) {
+                        metric("思考用时", LogFormat.duration(duration), "timer", StudyLogStyle.accent)
+                        metric("问过 AI", "\(asked.count) 条", "sparkles", StudyLogStyle.violet)
+                    }
+                }
+            }
+            if let selected {
+                Divider()
+                switch selected {
+                case "答对": records(right)
+                case "答错": records(wrong)
+                case "问过 AI": records(asked)
+                default: records(bank.rows.sorted { $0.durationMs > $1.durationMs })
+                }
+            }
+        }.padding(16).logSurface(24)
+    }
+
+    private func metric(_ label: String, _ value: String, _ icon: String, _ color: Color) -> some View {
+        Button {
+            Feedback.select()
+            withAnimation(.easeInOut(duration: 0.2)) {
+                page = 0
+                selected = selected == label ? nil : label
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon).foregroundColor(color)
+                    Text(label).foregroundColor(.secondary)
+                }.font(.caption)
+                Text(value).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(selected == label ? 0.2 : 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected == label ? color : Color.clear))
+        }.buttonStyle(PlainButtonStyle())
+    }
+
     @ViewBuilder
-    private func results(_ report: ReviewReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("今天学到了什么", systemImage: "sparkles").font(.headline)
-            Text(report.notes.gain).lineSpacing(4)
-            Divider()
-            Label("需要加强", systemImage: "scope").font(.headline)
-            Text(report.notes.focus).lineSpacing(4)
+    private func records(_ rows: [StudyLogEntry]) -> some View {
+        if rows.indices.contains(page) {
+            let row = rows[page]
+            HStack {
+                Text(LogFormat.clock.string(from: LogFormat.date(row.at)) + " · " + LogFormat.duration(row.durationMs))
+                Spacer()
+                Button { page -= 1 } label: { Image(systemName: "chevron.left").frame(width: 34, height: 40) }.disabled(page == 0)
+                Text("\(page + 1)/\(rows.count)")
+                Button { page += 1 } label: { Image(systemName: "chevron.right").frame(width: 34, height: 40) }.disabled(page + 1 >= rows.count)
+            }.font(.caption)
+            Text(row.stem).font(.subheadline.bold())
+            Text("作答：" + (row.choice.isEmpty ? "未作答" : row.choice)).font(.subheadline)
+            if !row.expected.isEmpty { Text("参考答案：" + row.expected).font(.subheadline).foregroundColor(.secondary) }
+        } else {
+            Text("该指标下暂无记录").font(.subheadline).foregroundColor(.secondary)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).logSurface(24)
-        HStack {
-            Text("重点复习 · \(report.items.count) 题").font(.headline)
-            Spacer()
-            Text("含总结约 \(report.minutes) 分钟").font(.caption).foregroundColor(.secondary)
+    }
+}
+
+private struct ReviewResults: View {
+    let report: ReviewReport
+    @State private var completed = Set<Int>()
+    @State private var focus = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("AI 总结", selection: $focus) {
+                Text("今日收获").tag(false)
+                Text("需要加强").tag(true)
+            }.pickerStyle(SegmentedPickerStyle())
+            Label(focus ? "需要加强" : "今天学到了什么", systemImage: focus ? "scope" : "sparkles")
+                .font(.headline).foregroundColor(StudyLogStyle.accent)
+            Text(focus ? report.notes.focus : report.notes.gain).lineSpacing(4)
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).logSurface(24)
+        VStack(spacing: 8) {
+            HStack {
+                Label("复习 \(completed.count)/\(report.items.count)", systemImage: "checkmark.circle").font(.headline)
+                Spacer()
+                Text("含总结约 \(report.minutes) 分钟").font(.caption).foregroundColor(.secondary)
+            }
+            ProgressView(value: Double(completed.count), total: Double(max(1, report.items.count)))
+                .accentColor(StudyLogStyle.correct)
         }.padding(.horizontal, 4)
         ForEach(report.items) { item in
-            ReviewQuestionCard(item: item)
+            ReviewQuestionCard(item: item, completed: $completed)
         }
     }
 }
 
 private struct ReviewQuestionCard: View {
     let item: ReviewItem
+    @Binding var completed: Set<Int>
     @State private var open = false
 
     var body: some View {
@@ -210,6 +317,14 @@ private struct ReviewQuestionCard: View {
             }
             Text(item.row.stem).font(.headline)
             Text(item.why).font(.subheadline).foregroundColor(.secondary)
+            Button {
+                Feedback.select()
+                if completed.contains(item.id) { completed.remove(item.id) } else { completed.insert(item.id) }
+            } label: {
+                Label(completed.contains(item.id) ? "已复习" : "标为已复习",
+                      systemImage: completed.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.subheadline.bold()).frame(minHeight: 36)
+            }.foregroundColor(completed.contains(item.id) ? StudyLogStyle.correct : StudyLogStyle.accent)
             DisclosureGroup("回顾答案", isExpanded: $open) {
                 VStack(alignment: .leading, spacing: 8) {
                     if !item.row.choice.isEmpty {

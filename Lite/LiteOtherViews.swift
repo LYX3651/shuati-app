@@ -40,6 +40,7 @@ struct LiteBankListView: View {
     let bankId: String
     @EnvironmentObject private var store: QuizStore
     @State private var session: QuizSession?
+    @State private var askOrder = false
     @State private var recite = false
     @State private var showClear = false
 
@@ -58,9 +59,10 @@ struct LiteBankListView: View {
                         Label("开始练习", systemImage: "play.fill")
                     }
                     .disabled(refs.isEmpty)
-                    Button(action: { start(shuffle: true) }) {
+                    Button(action: { if isWrong { askOrder = true } else { start(shuffle: true) } }) {
                         Label("乱序练习", systemImage: "shuffle")
                     }
+                    .wrongOptionOrder($askOrder) { start(shuffle: true, shuffleOptions: $0) }
                     .disabled(refs.isEmpty)
                 }
 
@@ -121,14 +123,14 @@ struct LiteBankListView: View {
             }
     }
 
-    private func start(shuffle: Bool) {
+    private func start(shuffle: Bool, shuffleOptions: Bool = false) {
         var list = refs.filter { store.question($0) != nil }
         guard !list.isEmpty else { return }
         if shuffle { list.shuffle() }
         Feedback.tap()
         session = QuizSession(store: store, title: isWrong ? "错题练习" : "收藏练习",
-                              mode: isWrong ? .wrong : .favorites, bankId: bankId,
-                              refs: list, startIndex: 0, recite: recite)
+                              mode: isWrong ? (shuffle ? .randomWrong : .wrong) : .favorites, bankId: bankId,
+                              refs: list, startIndex: 0, recite: recite, shuffleOptions: shuffleOptions)
     }
 }
 
@@ -271,11 +273,6 @@ struct LiteAIView: View {
                             } else {
                                 let live = chat.isStreaming && m.id == chat.visibleMessages.last?.id
                                 VStack(alignment: .leading, spacing: 8) {
-                                    if !m.reasoning.isEmpty && m.content.isEmpty {
-                                        Text("深度思考中：" + String(m.reasoning.suffix(200)))
-                                            .font(.footnote)
-                                            .foregroundColor(.secondary)
-                                    }
                                     ForEach(m.activities) { a in
                                         HStack(spacing: 6) {
                                             Text(a.status == .running ? "⏳" : (a.status == .done ? (a.kind == "search" ? "🔍" : "📄") : "⚠️"))

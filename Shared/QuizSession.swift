@@ -25,16 +25,41 @@ final class QuizSession: ObservableObject, Identifiable {
 
     private let store: QuizStore
     private var persistsProgress = true
+    private let shuffleOptions: Bool
+    private var shuffled: [Int: ExamQuestion] = [:]
 
-    init(store: QuizStore, title: String, mode: QuizMode, bankId: String?, refs: [QRef], startIndex: Int, recite: Bool) {
+    // The displayed letters stay stable across page changes. Persist and explain original letters.
+    private func prepareOptions() {
+        shuffled.removeAll()
+        guard shuffleOptions else { return }
+        var display = questions
+        for (i, q) in questions.enumerated() where (q.type == .single || q.type == .multiple) && (2...26).contains(q.options.count) {
+            let item = ExamSession.prepare(q, ref: refs[i], shuffle: true, requireChange: true)
+            shuffled[i] = item
+            display[i] = item.question
+        }
+        questions = display
+    }
+
+    func originalLabel(_ key: String, at i: Int) -> String? {
+        results[i] == false ? shuffled[i]?.keyMap[key] : nil
+    }
+
+    var teacherQuestion: Question { store.question(currentRef) ?? current }
+    var teacherAnswer: [String]? { answers[index].map { shuffled[index]?.originalKeys($0) ?? $0 } }
+
+    init(store: QuizStore, title: String, mode: QuizMode, bankId: String?, refs: [QRef], startIndex: Int, recite: Bool, shuffleOptions: Bool = false) {
+        self.shuffleOptions = shuffleOptions
         self.store = store
         self.title = title
         self.mode = mode
         self.bankId = bankId
         self.recite = recite
-        self.refs = refs
-        self.questions = refs.compactMap { store.question($0) }
-        self.index = min(max(startIndex, 0), max(refs.count - 1, 0))
+        let valid = refs.filter { store.question($0) != nil }
+        self.refs = valid
+        self.questions = valid.compactMap { store.question($0) }
+        self.index = min(max(startIndex, 0), max(valid.count - 1, 0))
+        prepareOptions()
     }
 
     // MARK: - 当前题
@@ -66,7 +91,8 @@ final class QuizSession: ObservableObject, Identifiable {
     private func log(_ selected: [String], correct: Bool?) {
         let duration = clock.finish(index)
         store.recordStudy([StudyAction(id: clock.logID(index), ref: currentRef, question: current,
-            mode: recite ? "背题 · " + mode.title : mode.title, selected: selected,
+            mode: recite ? "背题 · " + mode.title : mode.title,
+            selected: shuffled[index]?.originalKeys(selected) ?? selected, displayed: selected,
             correct: correct, durationMs: duration)])
     }
     var currentResult: Bool? { results[index] }
@@ -184,6 +210,7 @@ final class QuizSession: ObservableObject, Identifiable {
         revealed = []
         refs = newRefs.filter { store.question($0) != nil }
         questions = qs
+        prepareOptions()
         index = 0
     }
 }

@@ -146,14 +146,16 @@ fun BankQuestionListScreen(bankId: String, wrong: Boolean) {
     var actionFor by remember { mutableStateOf<QRef?>(null) }
     val refs = if (wrong) QuizStore.wrongRefs(bankId) else QuizStore.favoriteRefs(bankId)
 
-    fun start(shuffle: Boolean) {
+    var askOrder by remember { mutableStateOf(false) }
+    fun start(shuffle: Boolean, shuffleOptions: Boolean = false) {
         if (refs.isEmpty()) return
         Feedback.tap()
         val list = if (shuffle) refs.shuffled() else refs
-        val s = QuizSession(if (wrong) "错题练习" else "收藏练习", if (wrong) QuizMode.Wrong else QuizMode.Favorites, bankId, list, 0, recite)
+        val s = QuizSession(if (wrong) "错题练习" else "收藏练习", if (wrong && shuffle) QuizMode.RandomWrong else if (wrong) QuizMode.Wrong else QuizMode.Favorites, bankId, list, 0, recite, shuffleOptions)
         nav.push(Screen.Quiz(s))
     }
 
+    if (askOrder) WrongOrderDialog({ askOrder = false }) { start(true, it) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(QuizStore.bank(bankId)?.title ?: title, back = true) {
             if (refs.isNotEmpty()) CircleGlassButton(Icons.Rounded.DeleteSweep, tint = C.Wrong) { confirmClear = true }
@@ -183,7 +185,7 @@ fun BankQuestionListScreen(bankId: String, wrong: Boolean) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GlassButton("开始练习", Icons.Rounded.PlayArrow, Modifier.weight(1f), prominent = true, color = color, enabled = refs.isNotEmpty()) { start(false) }
-                        GlassButton("乱序", Icons.Rounded.Shuffle, enabled = refs.isNotEmpty()) { start(true) }
+                        GlassButton("乱序", Icons.Rounded.Shuffle, enabled = refs.isNotEmpty()) { if (wrong) askOrder = true else start(true) }
                     }
                 }
             }

@@ -18,6 +18,30 @@ class DailyReviewTest {
             "A", "B", "wrong", 9, 4)
 
     @Test
+    fun hiddenReasoningAndShuffledAnswerMapping() {
+        val filter = AnswerFilter()
+        assertEquals("", filter.push("<thi"))
+        assertEquals("", filter.push("nk>private</th"))
+        assertEquals("答案", filter.push("ink>答案<think>hidden</think>"))
+        assertEquals("x < 2", filter.push("x < 2", final = true))
+        assertEquals("", AnswerFilter().push("<think>unfinished", final = true))
+        val q = Question("1", QuestionType.multiple, "测试", listOf(QOption("A","甲"), QOption("B","乙"),
+            QOption("C","丙")), listOf("A","C"))
+        val ref = QRef("b", q.id)
+        repeat(20) {
+            val item = ExamSession.prepare(q, ref, true, requireChange = true)
+            assertNotEquals(q.options, item.question.options)
+            assertEquals(q.answer, item.originalKeys(item.question.answer))
+            for (o in item.question.options) {
+                assertEquals(q.options.single { it.key == item.keyMap[o.key] }.text, o.text)
+            }
+        }
+        assertEquals(q, ExamSession.prepare(q, ref, false).question)
+        val judge = q.copy(type = QuestionType.judge)
+        assertEquals(judge, ExamSession.prepare(judge, ref, true, requireChange = true).question)
+    }
+
+    @Test
     fun dateBankAndRepeatedAttemptsAreIsolated() {
         val rows = listOf(row(1), row(1, tomorrow - 1).copy(id = "again", choice = "C", ai = listOf(StudyAI(tomorrow, "ask"))),
             row(2, today - 1).copy(ai = listOf(StudyAI(today, "follow"))), row(3, tomorrow),

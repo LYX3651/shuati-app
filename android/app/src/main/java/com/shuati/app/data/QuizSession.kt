@@ -13,11 +13,26 @@ class QuizSession(
     val bankId: String?,
     initialRefs: List<QRef>,
     startIndex: Int,
-    val recite: Boolean
+    val recite: Boolean,
+    private val shuffleOptions: Boolean = false
 ) {
     var refs by mutableStateOf(initialRefs.filter { QuizStore.question(it) != null })
         private set
-    var questions by mutableStateOf(refs.mapNotNull { QuizStore.question(it) })
+    private val shuffled = mutableMapOf<Int, ExamQuestion>()
+    private fun prepareOptions(): List<Question> {
+        shuffled.clear()
+        return refs.mapIndexed { i, ref ->
+            val q = requireNotNull(QuizStore.question(ref))
+            if (shuffleOptions && (q.type == QuestionType.single || q.type == QuestionType.multiple) && q.options.size in 2..26) {
+                ExamSession.prepare(q, ref, true, requireChange = true).also { shuffled[i] = it }.question
+            } else q
+        }
+    }
+
+    fun originalLabel(key: String, i: Int) = if (results[i] == false) shuffled[i]?.keyMap?.get(key) else null
+    fun teacherAnswer(i: Int) = answers[i]?.let { shuffled[i]?.originalKeys(it) ?: it }
+
+    var questions by mutableStateOf(prepareOptions())
         private set
 
     val clock = StudyClock()
@@ -64,7 +79,7 @@ class QuizSession(
     private fun log(selected: List<String>, correct: Boolean?) {
         QuizStore.recordStudy(listOf(StudyAction(clock.logID(index), currentRef, current,
             if (recite) "背题 · " + mode.title else mode.title,
-            selected = selected, correct = correct, durationMs = clock.finish(index))))
+            selected = shuffled[index]?.originalKeys(selected) ?: selected, displayed = selected, correct = correct, durationMs = clock.finish(index))))
     }
     val currentPending: Set<String> get() = pending[index] ?: emptySet()
 
@@ -154,7 +169,7 @@ class QuizSession(
         persists = false
         pending.clear(); results.clear(); answers.clear(); revealed.clear()
         refs = valid
-        questions = valid.mapNotNull { QuizStore.question(it) }
+        questions = prepareOptions()
         _index = 0
     }
 }

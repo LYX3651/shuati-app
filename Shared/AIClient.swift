@@ -42,8 +42,34 @@ enum AIError: LocalizedError {
     }
 }
 
+struct AnswerFilter {
+    // Some compatible endpoints mix <think> spans into content, even across SSE frames.
+    private var pending = ""
+    private var hidden = false
+    mutating func push(_ text: String, final: Bool = false) -> String {
+        var output = ""
+        for char in text {
+            pending.append(char)
+            let marker = hidden ? "</think>" : "<think>"
+            while !marker.hasPrefix(pending.lowercased()) {
+                let first = pending.removeFirst()
+                if !hidden { output.append(first) }
+            }
+            if pending.lowercased() == marker { pending = ""; hidden.toggle() }
+        }
+        if final && !hidden { output += pending; pending = "" }
+        return output
+    }
+
+    static func visible(_ text: String) -> String {
+        var filter = Self()
+        return filter.push(text, final: true)
+    }
+}
+
 /// OpenAI 兼容的流式对话请求（基于 URLSessionDataDelegate，兼容 iOS 14）
 final class AIStreamTask: NSObject, URLSessionDataDelegate {
+    private var answerFilter = AnswerFilter()
     private var session: URLSession?
     private var task: URLSessionDataTask?
     private var lineBuffer = Data()
@@ -82,7 +108,7 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         return URL(string: s + "/chat/completions")
     }
 
-    func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, provider: AIProvider?, temperature: Double, maxTokens: Int? = nil) {
+    func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, provider: AIProvider?, temperature: Double, maxTokens: Int? = nil, effort: String = "") {
         guard let provider, provider.configured else { finish(AIError.notConfigured); return }
         guard let url = AIStreamTask.endpoint(from: provider.baseURL) else { finish(AIError.badURL); return }
 
@@ -101,10 +127,15 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         var body: [String: Any] = [
             "model": provider.model.trimmingCharacters(in: .whitespacesAndNewlines),
             "stream": true,
-            "temperature": temperature,
             "messages": apiMessages
         ]
-        if let m = maxTokens { body["max_tokens"] = m }
+        if effort.isEmpty {
+            body["temperature"] = temperature
+            if let m = maxTokens { body["max_tokens"] = m }
+        } else {
+            body["reasoning_effort"] = effort
+            if maxTokens != nil { body[url.host == "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = 8192 }
+        }
         if let t = tools, !t.isEmpty {
             body["tools"] = t
             body["tool_choice"] = "auto"
@@ -228,13 +259,16 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         receivedDelta = true
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.finished else { return }
-            self.onDelta(text)
+            let visible = self.answerFilter.push(text)
+            if !visible.isEmpty { self.onDelta(visible) }
         }
     }
 
     private func finish(_ error: Error?) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.finished else { return }
+            let tail = self.answerFilter.push("", final: true)
+            if !tail.isEmpty { self.onDelta(tail) }
             self.finished = true
             self.onComplete(error)
         }
@@ -279,7 +313,7 @@ final class AIChatModel: ObservableObject {
             ChatMessage(role: "system", content: settings.aiSystemPrompt, hidden: true),
             ChatMessage(role: "user", content: AIChatModel.prompt(for: question, userAnswer: userAnswer), hidden: true)
         ]
-        if let cached = store.cachedAI(ref), !cached.isEmpty {
+        if let cached = store.cachedAI(ref).map(AnswerFilter.visible), !cached.isEmpty {
             store.recordAI("cache", ref: ref, logID: studyID)
             messages.append(ChatMessage(role: "assistant", content: cached))
         } else {
@@ -297,7 +331,7 @@ final class AIChatModel: ObservableObject {
             ChatMessage(role: "system", content: settings.aiSystemPrompt, hidden: true),
             ChatMessage(role: "user", content: prompt, hidden: true)
         ]
-        if let c = cached, !c.isEmpty {
+        if let c = cached.map(AnswerFilter.visible), !c.isEmpty {
             messages.append(ChatMessage(role: "assistant", content: c))
         } else {
             run()
@@ -375,9 +409,8 @@ final class AIChatModel: ObservableObject {
             roundText += delta
             self.messages[i].content += delta
         }, onReasoning: { [weak self] r in
-            guard let self = self, token == self.runToken, let i = self.index(of: assistantID) else { return }
-            roundReasoning += r
-            self.messages[i].reasoning += r
+            guard let self = self, token == self.runToken else { return }
+            if useTools { roundReasoning += r }
         }, onComplete: { [weak self] error in
             guard let self = self, token == self.runToken else { return }
             let calls = holder?.toolCalls ?? []
@@ -403,7 +436,7 @@ final class AIChatModel: ObservableObject {
         holder = t
         task = t
         t.start(apiMessages: api, tools: useTools ? AITools.definitions : nil,
-                provider: requestProvider, temperature: settings.aiTemperature)
+                provider: requestProvider, temperature: settings.aiTemperature, effort: settings.teacherEffort)
     }
 
     private func runTools(_ calls: [ToolCall], text: String, reasoning: String,

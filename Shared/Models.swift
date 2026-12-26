@@ -215,6 +215,7 @@ enum QuizMode: Equatable {
     case sequential
     case random
     case chapter(String)
+    case byType(QuestionType)
     case wrong
     case randomWrong
     case favorites
@@ -225,6 +226,7 @@ enum QuizMode: Equatable {
         case .sequential: return "顺序练习"
         case .random: return "随机练习"
         case .chapter(let c): return c
+        case .byType(let type): return type.title + "专项"
         case .wrong: return "错题练习"
         case .randomWrong: return "错题随机练习"
         case .favorites: return "收藏练习"

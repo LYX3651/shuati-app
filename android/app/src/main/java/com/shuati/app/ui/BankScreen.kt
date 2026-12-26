@@ -68,6 +68,15 @@ import com.shuati.app.data.QuizStore
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+internal fun WrongOrderDialog(close: () -> Unit, start: (Boolean) -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("要打乱选项顺序吗？") },
+        text = { Text("题目都会乱序。打乱单选、多选的选项后，答错会显示原标号，方便对照解析。") },
+        dismissButton = { TextButton({ close(); start(false) }) { Text("保留原顺序") } },
+        confirmButton = { TextButton({ close(); start(true) }) { Text("打乱选项顺序") } })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun BankScreen(bankId: String) {
     val nav = LocalNav.current
     val bank = QuizStore.bank(bankId)
@@ -86,9 +95,10 @@ fun BankScreen(bankId: String) {
     var renaming by remember { mutableStateOf<String?>(null) }
     val s = QuizStore.stats(bankId)
 
-    fun start(mode: QuizMode) {
+    var askOrder by remember { mutableStateOf(false) }
+    fun start(mode: QuizMode, shuffleOptions: Boolean = false) {
         Feedback.tap()
-        val session = QuizStore.makeSession(bankId, mode, recite)
+        val session = QuizStore.makeSession(bankId, mode, recite, shuffleOptions = shuffleOptions)
         if (session != null) {
             nav.push(Screen.Quiz(session))
         } else {
@@ -178,7 +188,7 @@ fun BankScreen(bankId: String) {
             }
 
             Row(
-                Modifier.fillMaxWidth().bounceClick { start(QuizMode.RandomWrong) }
+                Modifier.fillMaxWidth().bounceClick { if (s.wrongBook > 0) askOrder = true else start(QuizMode.RandomWrong) }
                     .glass(22.dp, C.Wrong.copy(alpha = 0.08f)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -188,12 +198,15 @@ fun BankScreen(bankId: String) {
                 Text("${s.wrongBook} 题", fontSize = 14.sp)
             }
 
-            // 题型分布
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("题型专项练习", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("点选题型开始", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+            }
             val types = QuestionType.values().map { t -> t to bank.questions.count { it.type == t } }.filter { it.second > 0 }
             types.chunked(3).forEach { row -> Row(Modifier.appear(6), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (t, n) ->
                     Column(
-                        Modifier.weight(1f).glass(20.dp).padding(vertical = 14.dp),
+                        Modifier.weight(1f).bounceClick { start(QuizMode.ByType(t)) }.glass(20.dp).padding(vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         TypeBadge(t)
@@ -205,6 +218,7 @@ fun BankScreen(bankId: String) {
         }
     }
 
+    if (askOrder) WrongOrderDialog({ askOrder = false }) { start(QuizMode.RandomWrong, it) }
     if (showChapters) {
         ModalBottomSheet(onDismissRequest = { showChapters = false }) {
             ChapterList(bank) { c ->

@@ -219,6 +219,7 @@ struct LiteBankView: View {
     let bankId: String
     @EnvironmentObject private var store: QuizStore
     @State private var session: QuizSession?
+    @State private var askOrder = false
     @State private var recite = false
     @State private var hint: LiteHint?
     @State private var showDelete = false
@@ -247,7 +248,10 @@ struct LiteBankView: View {
                         }
                         modeButton("随机练习", icon: "shuffle", detail: nil) { start(.random) }
                         modeButton("错题练习", icon: "xmark.circle", detail: "\(s.wrongBook) 题") { start(.wrong) }
-                        modeButton("错题随机练习", icon: "shuffle", detail: "\(s.wrongBook) 题") { start(.randomWrong) }
+                        modeButton("错题随机练习", icon: "shuffle", detail: "\(s.wrongBook) 题") {
+                            if s.wrongBook > 0 { askOrder = true } else { start(.randomWrong) }
+                        }
+                        .wrongOptionOrder($askOrder) { start(.randomWrong, shuffleOptions: $0) }
                         modeButton("收藏练习", icon: "star", detail: "\(s.favorites) 题") { start(.favorites) }
                         modeButton("未做题目", icon: "circle.dashed", detail: "\(s.total - s.answered) 题") {
                             let refs = bank.questions.map { QRef(bankId: bankId, questionId: $0.id) }.filter { store.record($0) == nil }
@@ -255,6 +259,15 @@ struct LiteBankView: View {
                                 session = ss
                             } else {
                                 hint = LiteHint(text: "所有题目都做过了")
+                            }
+                        }
+                    }
+
+                    Section(header: Text("题型专项练习")) {
+                        ForEach(QuestionType.allCases, id: \.rawValue) { type in
+                            let count = bank.questions.filter { $0.type == type }.count
+                            if count > 0 {
+                                modeButton(type.title, icon: "play.circle", detail: "\(count) 题") { start(.byType(type)) }
                             }
                         }
                     }
@@ -315,8 +328,8 @@ struct LiteBankView: View {
         }
     }
 
-    private func start(_ mode: QuizMode) {
-        if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite) {
+    private func start(_ mode: QuizMode, shuffleOptions: Bool = false) {
+        if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite, shuffleOptions: shuffleOptions) {
             session = s
         } else {
             hint = LiteHint(text: (mode == .wrong || mode == .randomWrong) ? "这个题库还没有错题" : (mode == .favorites ? "还没有收藏题目" : "没有可练习的题目"))

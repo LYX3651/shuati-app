@@ -42,6 +42,8 @@ object Settings {
                 prefs.getString("aiModel", null), prefs.getString("aiKey", null))
             if (legacy.items.isNotEmpty()) updateProviders(legacy)
         }
+        teacherState.value = effort(prefs.getString("teacherEffort", null))
+        reviewState.value = effort(prefs.getString("reviewEffort", null))
         promptState.value = prefs.getString("aiPrompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT
         temperatureState.value = prefs.getFloat("aiTemp", 0.7f)
         webSearchState.value = prefs.getBoolean("webSearch", true)
@@ -94,6 +96,16 @@ object Settings {
     var aiPrompt: String
         get() = promptState.value
         set(v) { promptState.value = v; prefs.edit().putString("aiPrompt", v).apply() }
+    private fun effort(v: String?) = v?.takeIf { it in listOf("low", "medium", "high") }.orEmpty()
+    private val teacherState = mutableStateOf("")
+    private val reviewState = mutableStateOf("")
+    var teacherEffort: String
+        get() = teacherState.value
+        set(v) { teacherState.value = effort(v); prefs.edit().putString("teacherEffort", teacherEffort).apply() }
+    var reviewEffort: String
+        get() = reviewState.value
+        set(v) { reviewState.value = effort(v); prefs.edit().putString("reviewEffort", reviewEffort).apply() }
+
     var aiTemperature: Float
         get() = temperatureState.value
         set(v) { temperatureState.value = v; prefs.edit().putFloat("aiTemp", v).apply() }
@@ -125,6 +137,7 @@ object Settings {
         soundEnabled = soundEnabled, hapticsEnabled = hapticsEnabled, autoRemoveThreshold = autoRemoveThreshold,
         autoNextOnCorrect = autoNextOnCorrect, animatedBackground = animatedBackground,
         aiBaseURL = aiBaseURL, aiModel = aiModel, aiSystemPrompt = aiPrompt,
+        teacherEffort = teacherEffort, reviewEffort = reviewEffort,
         aiTemperature = Math.round(aiTemperature * 100) / 100.0, aiKey = aiKey,
         webSearchEnabled = webSearchEnabled, searchEngine = searchEngine.name,
         aiProviders = providers,
@@ -142,6 +155,8 @@ object Settings {
             updateProviders(AIProviders.legacy(b.aiBaseURL, b.aiModel, b.aiKey))
         }
         b.aiSystemPrompt?.let { aiPrompt = it }
+        b.teacherEffort?.let { teacherEffort = it }
+        b.reviewEffort?.let { reviewEffort = it }
         b.aiTemperature?.let { aiTemperature = it.toFloat() }
         b.webSearchEnabled?.let { webSearchEnabled = it }
         b.searchKeys?.forEach { (k, v) ->

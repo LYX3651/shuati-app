@@ -228,7 +228,7 @@ fun QuizScreen(session: QuizSession) {
                             onRate = { ok -> session.selfRate(ok)?.let { react(it) } },
                             onAi = {
                                 Feedback.tap()
-                                nav.push(Screen.Ai(session.question(i), session.ref(i), session.answers[i], logID = session.clock.logID(i)))
+                                nav.push(Screen.Ai(QuizStore.question(session.ref(i)) ?: session.question(i), session.ref(i), session.teacherAnswer(i), logID = session.clock.logID(i)))
                             }
                         )
                     }
@@ -333,7 +333,7 @@ private fun QuestionPage(session: QuizSession, i: Int, onTap: (String) -> Unit, 
         }
 
         q.options.forEach { opt ->
-            OptionRow(opt, session.optionState(opt.key, i), q.type == QuestionType.judge) { onTap(opt.key) }
+            OptionRow(opt, session.optionState(opt.key, i), q.type == QuestionType.judge, session.originalLabel(opt.key, i)) { onTap(opt.key) }
         }
 
         AnimatedVisibility(reciting && !reveal, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -408,7 +408,7 @@ private fun RatedBanner(mastered: Boolean) {
 }
 
 @Composable
-fun OptionRow(option: QOption, state: OptionState, isJudge: Boolean, onClick: () -> Unit) {
+fun OptionRow(option: QOption, state: OptionState, isJudge: Boolean, original: String? = null, onClick: () -> Unit) {
     val target = when (state) {
         OptionState.Normal -> Color.Transparent
         OptionState.Selected -> C.Accent.copy(alpha = 0.18f)
@@ -462,6 +462,8 @@ fun OptionRow(option: QOption, state: OptionState, isJudge: Boolean, onClick: ()
             fontWeight = if (state == OptionState.Normal) FontWeight.Normal else FontWeight.SemiBold,
             modifier = Modifier.weight(1f)
         )
+        if (original != null) Text("原 $original", Modifier.padding(start = 8.dp), fontSize = 12.sp,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
     }
 }
 

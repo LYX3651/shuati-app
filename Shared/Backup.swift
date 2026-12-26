@@ -42,6 +42,8 @@ struct BackupSettings: Codable, Equatable {
     var aiModel: String?
     var aiSystemPrompt: String?
     var aiTemperature: Double?
+    var teacherEffort: String?
+    var reviewEffort: String?
     var aiKey: String?
     var webSearchEnabled: Bool?
     var searchEngine: String?
