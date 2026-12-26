@@ -111,6 +111,7 @@ jobs:
             adb shell pidof com.shuati.app || { adb logcat -b crash -d; exit 1; }
           }
           capture 780x1760 320 no start false
+          set +e
           python3 -u - <<'PY'
           import subprocess as sp,time,threading,re,json,xml.etree.ElementTree as ET
           from http.server import BaseHTTPRequestHandler,HTTPServer
@@ -153,11 +154,17 @@ jobs:
           alarms=adb('shell dumpsys alarm').decode('utf8','ignore')
           print([l.strip() for l in alarms.splitlines() if 'ExamAlerts' in l or 'shuati://exam/' in l][:12])
           find('教学原则')
+          adb('shell input swipe 425 1420 425 920 650')
+          time.sleep(2)
           find('专项练习',False)
           shot('390')
+          adb('shell input swipe 420 530 420 1480 380')
+          time.sleep(2)
           find('备考资料')
           find('考纲.md',False)
           shot('materials')
+          adb('shell input swipe 435 1430 435 850 570')
+          time.sleep(2)
           find('生成备考资料')
           find('生成')
           time.sleep(2)
@@ -188,10 +195,13 @@ jobs:
           assert saved['records']['edu::1']['attempts']==4 and saved['records']['edu::2']['attempts']==3
           print('Verified due scope, mastery drill link, synthetic document and model responses')
           PY
+          status=$?
+          set -e
           capture 780x1760 320 yes dark false
           capture 1152x1536 240 no 768 false
           capture 1440x1024 160 no 1440 false
           adb emu kill
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

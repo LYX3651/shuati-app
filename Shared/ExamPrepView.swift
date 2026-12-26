@@ -27,7 +27,7 @@ private struct ExamCountdown: View {
         let time = String(format: "%02d:%02d:%02d", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
         VStack(alignment: .leading, spacing: 4) {
             Text(seconds == 0 ? "考试时间已到" : "\(seconds / 86400) 天  " + time)
-                .font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                .font(.system(size: 30, weight: .heavy, design: .monospaced))
                 .foregroundColor(StudyLogStyle.accent).minimumScaleFactor(0.65).lineLimit(1)
             Text(DateFormatter.localizedString(from: exam, dateStyle: .medium, timeStyle: .short))
                 .font(.subheadline).foregroundColor(.secondary)
