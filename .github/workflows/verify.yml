@@ -60,6 +60,14 @@ jobs:
                   check(PrepNotebook.load(this,"law").sources.isEmpty())
                   check(PrepNotebook.load(this,"edu").sources.single().text == text)
                   ExamAlerts.schedule(this,"edu","教育学基础",now+198000000L)
+                  if (intent.getBooleanExtra("testAlarms",false)) {
+                      for ((id,offset) in listOf("edu" to 60,"law" to 30)) {
+                          val target = System.currentTimeMillis() + offset * 60000L + 24000L
+                          PrepNotebook(exam = target).save(this,id)
+                          val status = ExamAlerts.schedule(this,id,id,target)
+                          check(status.contains("已安排") && !status.contains("延迟")) { status }
+                      }
+                  }
           """))
           PY
           gradle assembleDebug --no-daemon
@@ -200,6 +208,17 @@ jobs:
           capture 780x1760 320 yes dark false
           capture 1152x1536 240 no 768 false
           capture 1440x1024 160 no 1440 false
+          adb shell am force-stop com.shuati.app
+          adb shell pm grant com.shuati.app android.permission.POST_NOTIFICATIONS
+          adb shell appops set com.shuati.app SCHEDULE_EXACT_ALARM allow
+          adb shell am start -W -n com.shuati.app/.MainActivity --ez testAlarms true
+          sleep 12
+          adb shell input keyevent HOME
+          sleep 27
+          adb shell dumpsys notification | grep 'com.shuati.app' | head -18
+          adb shell dumpsys notification | grep -q 'tag=prep:edu'
+          adb shell dumpsys notification | grep -q 'tag=prep:law'
+          echo 'Both live Android alarm notifications observed'
           adb emu kill
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
