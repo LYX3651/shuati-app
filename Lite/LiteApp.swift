@@ -22,6 +22,7 @@ struct ShuatiLiteApp: App {
                 .environmentObject(store)
                 .environmentObject(settings)
                 .modifier(StudyPresence(today: store.todayCount))
+                .overlay(OpeningAnimation())
                 .onOpenURL { url in if url.isFileURL { store.importFiles([url]) } }
         }
     }
@@ -134,6 +135,9 @@ struct LiteHomeView: View {
                         LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
                     }
                     .padding(.vertical, 6)
+                    NavigationLink(destination: StudyReportView()) {
+                        Label("学习报告 · 周报 / 月报 / 年报", systemImage: "chart.bar.fill")
+                    }
                     NavigationLink(destination: MemoryCurveView()) {
                         Label("记忆曲线", systemImage: "waveform.path.ecg")
                     }

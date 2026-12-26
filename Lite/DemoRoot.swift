@@ -18,6 +18,10 @@ struct DemoRoot: View {
             LiteListView(isWrong: true)
         } else if name == "studylog" {
             NavigationView { StudyLogView() }.navigationViewStyle(StackNavigationViewStyle())
+        } else if ["weekly","monthly","yearly"].contains(name) {
+            NavigationView { Demo.report(name) }.navigationViewStyle(StackNavigationViewStyle())
+        } else if name == "opening" {
+            LaunchArtwork(progress: 0.68)
         } else if name == "prep" || name == "materials" {
             NavigationView { ExamPrepView(bankID: "law-2026", initialTab: name == "prep" ? 0 : 1) }.navigationViewStyle(StackNavigationViewStyle())
         } else if name == "memory" {

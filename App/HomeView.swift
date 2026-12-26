@@ -139,6 +139,15 @@ struct DashboardCard: View {
                 DurationPill(minutes: store.todayStudyMinutes, label: "今日时长", color: Theme.accent)
                 DurationPill(minutes: store.totalStudyMinutes, label: "总计时长", color: Theme.accent.opacity(0.8))
             }
+            NavigationLink(destination: StudyReportView()) {
+                HStack(spacing: 8) {
+                    Image(systemName: "chart.bar.fill").foregroundStyle(Theme.accent)
+                    Text("学习报告").font(.headline)
+                    Spacer()
+                    Text("周报 · 月报 · 年报").font(.footnote).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }.frame(minHeight: 32).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
         .padding(18)
         .glassCard(30)

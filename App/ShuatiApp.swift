@@ -20,6 +20,7 @@ struct ShuatiApp: App {
                 .environmentObject(store)
                 .environmentObject(settings)
                 .modifier(StudyPresence(today: store.todayCount))
+                .overlay(OpeningAnimation())
                 .onOpenURL { url in
                     if url.isFileURL { store.importFiles([url]) }
                 }

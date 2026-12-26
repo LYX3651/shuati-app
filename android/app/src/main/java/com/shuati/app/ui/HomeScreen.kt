@@ -197,6 +197,7 @@ private fun Dashboard(modifier: Modifier = Modifier) {
             DurationPill(QuizStore.todayStudyMinutes.toDouble(), "今日时长", C.Accent, Modifier.weight(1f))
             DurationPill(QuizStore.totalStudyMinutes.toDouble(), "总计时长", C.Accent.copy(alpha = 0.8f), Modifier.weight(1f))
         }
+        ReportLink()
     }
 }
 

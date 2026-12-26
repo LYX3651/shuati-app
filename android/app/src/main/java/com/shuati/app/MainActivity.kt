@@ -12,8 +12,12 @@ import com.shuati.app.data.QuizStore
 import com.shuati.app.data.Settings
 import com.shuati.app.ui.AppRoot
 import com.shuati.app.ui.ShuatiTheme
+import com.shuati.app.ui.OpeningAnimation
+import androidx.compose.foundation.layout.Box
 
 class MainActivity : ComponentActivity() {
+    private companion object { var launched = false }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -22,8 +26,15 @@ class MainActivity : ComponentActivity() {
         QuizStore.init(this)
         Feedback.init(this)
         if (savedInstanceState == null) handleIntent(intent)
+        val coldStart = !launched && savedInstanceState == null
+        launched = true
         setContent {
-            ShuatiTheme { AppRoot() }
+            ShuatiTheme {
+                Box {
+                    AppRoot()
+                    if (coldStart) OpeningAnimation()
+                }
+            }
         }
     }
 

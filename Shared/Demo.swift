@@ -22,6 +22,41 @@ enum Demo {
         return s
     }
 
+    static func report(_ name: String) -> some View {
+        var data = UserData()
+        let start = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12))!
+        for i in 0..<360 where i % 6 != 2 {
+            let date = Calendar.current.date(byAdding: .day, value: -i, to: start)!
+            let key = QuizStore.dayKey(date)
+            let count = 12 + (i * 23 + i / 3) % 58
+            data.daily[key] = count
+            data.dailyCorrect[key] = count - count / 6
+            data.studyMs[key] = Int64(count) * 37000
+        }
+        let period: ReportPeriod = name == "weekly" ? .week : (name == "monthly" ? .month : .year)
+        return StudyReportView(period: period, date: start, fixture: data)
+    }
+
+    private static func checkReport() -> Bool {
+        var data = UserData()
+        data.daily = ["2024-01-29": 2, "2024-02-25": 5, "2024-02-26": 2,
+                      "2024-02-27": 4, "2024-02-29": 3, "2024-03-01": 99]
+        data.dailyCorrect = ["2024-02-29": 3]
+        data.studyMs = ["2024-02-29": 61000]
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
+        func build(_ p: ReportPeriod) -> StudyReport {
+            StudyReport(user: data, exams: [], period: p, anchor: now, now: now, zone: cal.timeZone)
+        }
+        let week = build(.week), month = build(.month), year = build(.year)
+        return week.total.count == 9 && week.total.accuracy == "33%" && week.lastIndex == 3 &&
+            week.activeDays == 3 && week.longest == 2 && week.total.ms == 61000 &&
+            month.leading == 3 && month.slices.count == 29 && month.total.count == 14 &&
+            month.comparison == "比上月同期多 12 题" &&
+            year.slices.count == 12 && year.slices[1].count == 14 && year.total.count == 16
+    }
+
     static func reviewDate() -> Date { Date(timeIntervalSince1970: 1_765_100_000) }
 
     private static func checkPrep(_ store: QuizStore) -> Bool {
@@ -143,6 +178,7 @@ enum Demo {
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
                 guard settings.teacherEffort == "low", settings.reviewEffort == "high" else { log("failed effort"); return }
+                guard checkReport() else { log("failed report"); return }
                 guard checkPrep(store) else { log("failed prep"); return }
                 guard checkMemory(store) else { log("failed memory"); return }
                 guard checkPractice(store) else { log("failed practice"); return }
