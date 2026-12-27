@@ -114,26 +114,41 @@ struct StudyFocus: ViewModifier {
     }
 }
 
-/// 只在答题、考试、背题界面可见且应用在前台时计时，离开界面或切到后台时把时长记入首页统计
+/// 统一统计各前台学习界面的时间。多个窗口或学习界面重叠时只记一次。
 final class StudyTimer {
     static let shared = StudyTimer()
     private var owners: Set<ObjectIdentifier> = []
-    private var started: TimeInterval?
+    private var started: Int64?
+    private var checkpoint: Timer?
+    private let now: () -> Int64
+    private let record: (Int64) -> Void
+
+    init(now: @escaping () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1000) },
+         record: @escaping (Int64) -> Void = { QuizStore.shared.addStudyTime($0) }) {
+        self.now = now
+        self.record = record
+    }
 
     func set(_ owner: ObjectIdentifier, active: Bool) {
-        let was = !owners.isEmpty
-        if active { owners.insert(owner) } else { owners.remove(owner) }
-        if !was && !owners.isEmpty {
-            started = ProcessInfo.processInfo.systemUptime
-        } else if was && owners.isEmpty {
+        if active {
+            guard owners.insert(owner).inserted, owners.count == 1 else { return }
+            started = now()
+            // 长时间停在同一页也要落盘；以单调时钟为准，不按回调次数累加。
+            checkpoint = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                self?.flush()
+            }
+        } else if owners.remove(owner) != nil && owners.isEmpty {
+            checkpoint?.invalidate()
+            checkpoint = nil
             flush()
         }
     }
 
-    private func flush() {
-        guard let s = started else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        started = owners.isEmpty ? nil : now
-        QuizStore.shared.addStudyTime(Int64(min(max(0, now - s), 6 * 3600) * 1000))
+    func flush() {
+        guard let start = started else { return }
+        let end = now()
+        started = owners.isEmpty ? nil : end
+        let ms = min(max(0, end - start), 6 * 3600 * 1000)
+        if ms > 0 { record(ms) }
     }
 }

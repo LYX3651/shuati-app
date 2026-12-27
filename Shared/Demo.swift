@@ -37,6 +37,36 @@ enum Demo {
         return StudyReportView(period: period, date: start, fixture: data)
     }
 
+    private static func checkStudyTime() -> Bool {
+        var now: Int64 = 0
+        var segments: [Int64] = []
+        let timer = StudyTimer(now: { now }, record: { segments.append($0) })
+        let reader = NSObject(), quiz = NSObject()
+        let pdf = ObjectIdentifier(reader), practice = ObjectIdentifier(quiz)
+        timer.set(pdf, active: true)
+        now = 12_000
+        timer.set(pdf, active: true)
+        timer.set(practice, active: true)
+        now = 60_000
+        timer.flush()
+        timer.set(practice, active: false)
+        now += 750
+        timer.set(pdf, active: false)
+        timer.set(pdf, active: false)
+        now += 90_000 // 后台时间不计入
+        timer.set(pdf, active: true)
+        now += 250
+        timer.set(pdf, active: false)
+        guard segments == [60_000, 750, 250] else { return false }
+
+        let midnight = Calendar.current.startOfDay(for: Date())
+        var data = UserData()
+        data.addStudyTime(61_000, endingAt: midnight.addingTimeInterval(1))
+        return data.studyMs[QuizStore.dayKey(midnight)] == 1_000 &&
+            data.studyMs[QuizStore.dayKey(midnight.addingTimeInterval(-1))] == 60_000 &&
+            data.totalStudyMs == 61_000 && data.daily.isEmpty && data.studyLog.isEmpty
+    }
+
     private static func checkReport() -> Bool {
         var data = UserData()
         data.daily = ["2024-01-29": 2, "2024-02-25": 5, "2024-02-26": 2,
@@ -178,6 +208,7 @@ enum Demo {
                 guard AIProviders.load(.standard) == profiles, settings.providers == profiles
                 else { log("failed provider save/delete"); return }
                 guard settings.teacherEffort == "low", settings.reviewEffort == "high" else { log("failed effort"); return }
+                guard checkStudyTime() else { log("failed shared study timing"); return }
                 guard checkReport() else { log("failed report"); return }
                 guard checkPrep(store) else { log("failed prep"); return }
                 guard checkMemory(store) else { log("failed memory"); return }
@@ -234,6 +265,29 @@ enum Demo {
         if ok() { log(step); then(); return }
         guard tries > 0 else { log("failed \(step): \(QuizStore.shared.importNotice?.message ?? "timeout")"); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { poll(step, tries: tries - 1, until: ok, then: then) }
+    }
+}
+
+/// 仅用于自动化测试：在临时目录生成空白 PDF，验证实际阅读页回传的学习时长。
+struct PDFTimingDemo: View {
+    @StateObject private var session = ReadingSession()
+    @EnvironmentObject private var store: QuizStore
+    @State private var before = QuizStore.shared.user
+
+    var body: some View {
+        VStack(spacing: 0) {
+            let recorded = store.user.totalStudyMs > before.totalStudyMs && store.user.daily == before.daily
+            Text(recorded ? "PDF 计时已保存" : "等待计时")
+            ReadingTab(session: session)
+        }
+        .onAppear {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("timing.pdf")
+            let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 480))
+            do {
+                try renderer.writePDF(to: url) { context in context.beginPage() }
+                _ = session.controller.openPDF(url)
+            } catch { Demo.log("failed to create timing test PDF") }
+        }
     }
 }
 

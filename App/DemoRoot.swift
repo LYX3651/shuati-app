@@ -20,6 +20,7 @@ struct DemoRoot: View {
         case "settings": SettingsView()
         case "providers": NavigationStack { AISettingsView() }
         case "weekly", "monthly", "yearly": NavigationStack { Demo.report(name) }
+        case "pdfTiming": PDFTimingDemo()
         case "opening": LaunchArtwork(progress: 0.68)
         case "prep": NavigationStack { ExamPrepView(bankID: "law-2026") }
         case "materials": NavigationStack { ExamPrepView(bankID: "law-2026", initialTab: 1) }

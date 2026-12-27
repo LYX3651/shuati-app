@@ -9,6 +9,11 @@ static NSNumber *AsNumber(id v) { return [v isKindOfClass:[NSNumber class]] ? v 
 static NSDictionary *AsDict(id v) { return [v isKindOfClass:[NSDictionary class]] ? v : nil; }
 
 static NSString *Folder(void) {
+#if DEBUG
+    if ([NSProcessInfo.processInfo.environment[@"SHUATI_DEMO"] isEqualToString:@"pdfTiming"]) {
+        return [NSTemporaryDirectory() stringByAppendingPathComponent:@"PDFTimingTest"];
+    }
+#endif
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Yandu"];
 }
 static NSString *Path(id value) {
@@ -63,7 +68,7 @@ static void RemoveOpenInCopy(NSURL *url) {
 }
 @end
 
-@interface YDReaderController () <WKScriptMessageHandler, WKNavigationDelegate, UIDocumentPickerDelegate, QLPreviewControllerDataSource, AVSpeechSynthesizerDelegate>
+@interface YDReaderController () <WKScriptMessageHandler, WKNavigationDelegate, UIDocumentPickerDelegate, QLPreviewControllerDataSource, QLPreviewControllerDelegate, AVSpeechSynthesizerDelegate>
 @property(nonatomic,assign) NSInteger transferChange;
 @property(nonatomic,strong) YDWeb *browser;
 @property(nonatomic,strong) YDPaper *paper;
@@ -76,6 +81,7 @@ static void RemoveOpenInCopy(NSURL *url) {
 @property(nonatomic,copy) NSString *studyPath;
 @property(nonatomic,strong) NSNumber *pickerID;
 @property(nonatomic,strong) NSURL *previewURL;
+@property(nonatomic,assign) BOOL readingPDF;
 @property(nonatomic,strong) AVSpeechSynthesizer *voice;
 @property(nonatomic,strong) NSOperationQueue *io,*drawing;
 @property(nonatomic,strong) PDFDocument *pageDoc; // used on the drawing queue only
@@ -129,7 +135,20 @@ static void RemoveOpenInCopy(NSURL *url) {
 - (void)becameActive {
     if(self.browser)[self.browser evaluateJavaScript:@"window.ydIncoming && window.ydIncoming()" completionHandler:nil];
 }
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView { [self.paper close];[webView reload]; }
+// PDFKit remains loaded in two-page mode. Its hidden flag is not an exit.
+// Count only an open, unblocked document or its native PDF preview, never extraction/indexing.
+- (void)syncPDFReading {
+    BOOL reading = self.previewURL ? [self.previewURL.pathExtension.lowercaseString isEqualToString:@"pdf"]
+                                  : (self.paper.pdf.document != nil && !self.paper.blocked);
+    if (reading == self.readingPDF) return;
+    self.readingPDF = reading;
+    if (self.pdfReadingChanged) self.pdfReadingChanged(reading);
+}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    [self.paper close];
+    [self syncPDFReading];
+    [webView reload];
+}
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
     NSURL *u=action.request.URL;
     decide(u.isFileURL && [u.path isEqualToString:[[NSBundle mainBundle] pathForResource:@"index" ofType:@"html" inDirectory:@"YanduWeb"]] ? WKNavigationActionPolicyAllow:WKNavigationActionPolicyCancel);
@@ -217,7 +236,9 @@ static void RemoveOpenInCopy(NSURL *url) {
         }];return;
     }
     if([action isEqualToString:@"paper"]){
-        [self reply:i data:[self.paper command:p path:Path(p[@"file"])] error:nil];return;
+        id result=[self.paper command:p path:Path(p[@"file"])];
+        [self syncPDFReading];
+        [self reply:i data:result error:nil];return;
     }
     if([action isEqualToString:@"pageImage"]){
         NSString *path=Path(p[@"file"]);
@@ -338,9 +359,13 @@ static void RemoveOpenInCopy(NSURL *url) {
         NSString *file=Path(p[@"file"]);
         if(!file||![[NSFileManager defaultManager] fileExistsAtPath:file]){[self reply:i data:nil error:@"本地副本不存在"];return;}
         if([self busy:i])return;
-        self.previewURL=[NSURL fileURLWithPath:file];
-        if(![QLPreviewController canPreviewItem:self.previewURL]){[self reply:i data:nil error:@"系统不支持此文件的原版预览"];return;}
-        QLPreviewController *q=[QLPreviewController new];q.dataSource=self;[self presentViewController:q animated:YES completion:nil];
+        NSURL *url=[NSURL fileURLWithPath:file];
+        if(![QLPreviewController canPreviewItem:url]){[self reply:i data:nil error:@"系统不支持此文件的原版预览"];return;}
+        QLPreviewController *q=[QLPreviewController new];
+        self.previewURL=url;
+        q.dataSource=self;
+        q.delegate=self;
+        [self presentViewController:q animated:YES completion:^{ [self syncPDFReading]; }];
     }else if([action isEqualToString:@"remove"]){
         NSString *file=Path(p[@"file"]);
         if(file){
@@ -373,6 +398,10 @@ static void RemoveOpenInCopy(NSURL *url) {
 }
 - (void)speechSynthesizer:(AVSpeechSynthesizer *)s didFinishSpeechUtterance:(AVSpeechUtterance *)u {
     [[NSOperationQueue mainQueue] addOperationWithBlock:^{[self.browser evaluateJavaScript:@"window.voiceEnded && window.voiceEnded()" completionHandler:nil];}];
+}
+- (void)previewControllerDidDismiss:(QLPreviewController *)controller {
+    self.previewURL=nil;
+    [self syncPDFReading];
 }
 - (NSInteger)numberOfPreviewItemsInPreviewController:(QLPreviewController *)q{return self.previewURL?1:0;}
 - (id<QLPreviewItem>)previewController:(QLPreviewController *)q previewItemAtIndex:(NSInteger)index{return self.previewURL;}

@@ -1,6 +1,23 @@
 import XCTest
 
 final class ReadingTests: XCTestCase {
+    func testPDFTimeRecordedOnReturn() {
+        continueAfterFailure = false
+        for bundle in ["com.shuati.app", "com.shuati.lite"] {
+            let app = XCUIApplication(bundleIdentifier: bundle)
+            app.launchEnvironment["SHUATI_DEMO"] = "pdfTiming"
+            app.launch()
+            let page = app.webViews.firstMatch
+            XCTAssertTrue(page.buttons["页码与目录"].firstMatch.waitForExistence(timeout: 20), bundle)
+            XCTAssertTrue(app.staticTexts["等待计时"].firstMatch.exists)
+            let back = page.buttons["返回"].firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            back.tap()
+            XCTAssertTrue(app.staticTexts["PDF 计时已保存"].firstMatch.waitForExistence(timeout: 10), bundle)
+            app.terminate()
+        }
+    }
+
     func testEmptyShelfAndSharedAISettings() {
         continueAfterFailure = false
         for bundle in ["com.shuati.app", "com.shuati.lite"] {

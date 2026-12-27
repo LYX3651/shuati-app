@@ -20,6 +20,8 @@ struct DemoRoot: View {
             NavigationView { StudyLogView() }.navigationViewStyle(StackNavigationViewStyle())
         } else if ["weekly","monthly","yearly"].contains(name) {
             NavigationView { Demo.report(name) }.navigationViewStyle(StackNavigationViewStyle())
+        } else if name == "pdfTiming" {
+            PDFTimingDemo()
         } else if name == "opening" {
             LaunchArtwork(progress: 0.68)
         } else if name == "prep" || name == "materials" {

@@ -305,11 +305,11 @@ final class QuizStore: ObservableObject {
     var todayStudyMinutes: Int { Int((user.studyMs[QuizStore.dayKey(Date())] ?? 0) / 60000) }
     var totalStudyMinutes: Int { Int(user.totalStudyMs / 60000) }
 
-    /// 记录在答题、考试、背题界面停留的前台时长
+    /// 包括退出阅读页、锁屏和进入后台时最后一段，直接排入写入队列。
     func addStudyTime(_ ms: Int64) {
         guard ms > 0 else { return }
-        user.studyMs[QuizStore.dayKey(Date()), default: 0] += ms
-        saveUser()
+        user.addStudyTime(ms, endingAt: Date())
+        flushSave()
     }
 
     var streakDays: Int {

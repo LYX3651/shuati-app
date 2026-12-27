@@ -158,10 +158,22 @@ struct UserData: Codable {
     var sequence: [String: Int] = [:]
     var daily: [String: Int] = [:]
     var dailyCorrect: [String: Int] = [:]
-    /// 每日在答题、考试、背题界面的前台时长（毫秒），key 格式同 daily
+    /// 每日学习时长（毫秒），包括答题、考试、背题和研读 PDF 的前台时间，key 格式同 daily
     var studyMs: [String: Int64] = [:]
 
     var totalStudyMs: Int64 { studyMs.values.reduce(0, +) }
+
+    /// 计时器每段最多 6 小时。跨午夜时，只将零点后的部分计入新的一天。
+    mutating func addStudyTime(_ ms: Int64, endingAt end: Date) {
+        guard ms > 0 else { return }
+        let midnight = Calendar.current.startOfDay(for: end)
+        let today = min(ms, Int64((end.timeIntervalSince(midnight) * 1000).rounded()))
+        if today > 0 { studyMs[QuizStore.dayKey(end), default: 0] += today }
+        if ms > today {
+            let previous = midnight.addingTimeInterval(-1)
+            studyMs[QuizStore.dayKey(previous), default: 0] += ms - today
+        }
+    }
 
     init() {}
 

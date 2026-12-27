@@ -3,9 +3,26 @@ import SwiftUI
 /// One reader per window. Only load WebKit on the first visit or an incoming PDF.
 @MainActor
 final class ReadingSession: ObservableObject {
-    @Published var showSettings = false
+    @Published var showSettings = false { didSet { updateTiming() } }
+
+    private var readingPDF = false
+    private var foreground = false
+
+    func setForeground(_ active: Bool) {
+        foreground = active
+        updateTiming()
+    }
+
+    private func updateTiming() {
+        StudyTimer.shared.set(ObjectIdentifier(self), active: foreground && readingPDF && !showSettings)
+    }
+
     lazy var controller: YDReaderController = {
         let page = YDReaderController()
+        page.pdfReadingChanged = { [weak self] reading in
+            self?.readingPDF = reading
+            self?.updateTiming()
+        }
         page.request = { [weak self] action, payload, id in
             self?.receive(action, payload, id)
         }
@@ -120,15 +137,24 @@ private struct ReadingPage: UIViewControllerRepresentable {
 struct ReadingTab: View {
     @ObservedObject var session: ReadingSession
     @Environment(\.scenePhase) private var phase
+    @State private var visible = false
 
     var body: some View {
         ReadingPage(session: session)
-            .onAppear { resume() }
+            .onAppear {
+                visible = true
+                session.setForeground(phase == .active)
+                resume()
+            }
             .onDisappear {
+                visible = false
+                session.setForeground(false)
                 session.controller.setVisible(false)
                 session.cancel()
             }
             .onChange(of: phase) { next in
+                guard visible else { return }
+                session.setForeground(next == .active)
                 if next == .active { resume() }
             }
             .sheet(isPresented: $session.showSettings, onDismiss: resume) {
