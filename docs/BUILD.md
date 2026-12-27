@@ -42,7 +42,7 @@ xcodegen generate
 xcodebuild -list -project Shuati.xcodeproj
 ```
 
-打开 `Shuati.xcodeproj`，选择 **Shuati**（iOS 26+）或 **ShuatiLite**（iOS 14+）。两者各自包含一个 Widget 扩展。工程文件由 [project.yml](../project.yml) 生成；修改工程配置请编辑 YAML，重新生成后再编译。
+打开 `Shuati.xcodeproj`，选择 **Shuati**（iOS 26+）或 **ShuatiLite**（iOS 14+）。两者各自包含 Widget 和导入研读（ReadingShare）扩展。研读网页以 YanduWeb 文件夹打包，保留文件名和相对路径。工程文件由 [project.yml](../project.yml) 生成；修改工程配置请编辑 YAML，重新生成后再编译。
 
 只验证两个目标是否能编译，可执行：
 
@@ -54,7 +54,7 @@ for scheme in Shuati ShuatiLite; do
 done
 ```
 
-模拟器程序不是手机安装包。真机测试需要为主程序和 Widget 分别配置匹配的团队、签名和 Bundle ID，覆盖工程默认的禁用签名设置。要生成未签名 IPA，请参照 [Build IPA](../.github/workflows/build-ipa.yml) 的设备构建与打包步骤，使用 `iphoneos`。签名时保留扩展，安装后先启动一次主程序。
+模拟器程序不是手机安装包。真机测试需要为主程序、Widget 和 ReadingShare 分别配置匹配的团队、签名和 Bundle ID，覆盖工程默认的禁用签名设置。要生成未签名 IPA，请参照 [Build IPA](../.github/workflows/build-ipa.yml) 的设备构建与打包步骤，使用 `iphoneos`。签名时保留扩展，安装后先启动一次主程序。PDF 共享收件箱可选：为主程序和对应的 ReadingShare 启用同一个 App Group，并将其标识写入两者的 ReadingAppGroup Info.plist 字段。默认不配置，分享时用户可选择本机临时传递或直接用刷题打开 PDF。
 
 UI 测试使用 Debug 模式的 `SHUATI_DEMO` 入口。单题讲解测试可在有内置示例题库的全新模拟器运行；完整恢复测试还需要安装两套应用并把测试备份放入模拟器的文件提供器，具体准备步骤见 [Verify](../.github/workflows/verify.yml)。
 

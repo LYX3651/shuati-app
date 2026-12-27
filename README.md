@@ -31,6 +31,8 @@
 
 ## 选择版本
 
+**0.3.12 beta4 · 研读**（仅 iOS 预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-29-1)。Android 保持 beta3。
+
 **0.3.12 beta3 · 学习报告与开屏动画**（预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-28-1) · [Android 7.0+](https://github.com/LYX3651/shuati-app/releases/tag/android-build-22-1)。
 
 **0.3.12 beta2 · 备考中心**（预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-27-1) · [Android 7.0+](https://github.com/LYX3651/shuati-app/releases/tag/android-build-21-1)。
@@ -52,6 +54,15 @@ IPA 未签名，需要自行签名后安装。两个 iOS 版有独立的包标�
 1. **先试做一道题。** 首次启动已有示例题库。也可以[下载五道月球题](https://raw.githubusercontent.com/LYX3651/shuati-app/main/examples/bank.json)，保存为 JSON 后从首页导入。
 2. **选择练习方式。** 顺序练习会记住进度；也能按章节、随机或只做未答题。单选、多选和判断题自动判分，填空与简答题先自行回忆，再对照参考答案自评。
 3. **复习或模拟考试。** 错题按题库归类，连续答对达到设定次数后移出。在题库中选择「错题随机练习」，即可打乱当前错题顺序，每轮不重复，不改变顺序练习进度。考试支持按知识点抽题、打乱选项和限时交卷，报告展示薄弱章节、用时和历次成绩。桌面小组件可查看今日练习与题库进度。
+
+### 研读（iOS 0.3.12 beta4）
+
+底部导航为「刷题、错题本、研读、考试、设置」。题目收藏移至刷题首页左上角的星标，原收藏不变。
+
+- 书架初始为空，从文件、粘贴文字或分享 PDF 开始。支持 PDF、EPUB、DOCX、PPTX、XLSX、TXT、Markdown、CSV 和 TSV。PDF 原版阅读、翻页与手写，Office 文字重排及原件预览。
+- 选中原文即可划线、高亮、记笔记或问 AI。支持目录、朗读、本地音频、封面、笔记导出及间隔复习卡。
+- 研读助手沿用刷题当前的服务商、模型、温度和 AI 老师思考强度。可按选段、章节、范围、全书或本地索引提问，长文分批前要求确认。联网需在刷题配置搜索，并在对话中主动开启。
+- 两版各自保存阅读资料，不自动读取独立研读 App 的书库。**题库备份不含书架、笔迹和研读问答**，换机前请保留原件并导出笔记。重签时请同时保留 Widget 与导入研读扩展。
 
 ### 学习报告（0.3.12 beta3）
 

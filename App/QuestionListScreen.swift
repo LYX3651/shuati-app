@@ -11,6 +11,7 @@ enum ListKind {
 
 /// 错题本 / 收藏首页：按题库分开，点进某个题库再查看和练习
 struct QuestionListScreen: View {
+    @Environment(\.dismiss) private var dismiss
     let kind: ListKind
     @EnvironmentObject private var store: QuizStore
 
@@ -44,6 +45,11 @@ struct QuestionListScreen: View {
             .scrollIndicators(.hidden)
             .background(AuroraBackground())
             .navigationTitle(kind.title)
+            .toolbar {
+                if kind == .favorites {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                }
+            }
             .navigationDestination(for: BankRoute.self) { r in
                 BankQuestionListView(kind: kind, bankId: r.bankId)
             }

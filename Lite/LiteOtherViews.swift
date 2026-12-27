@@ -4,6 +4,7 @@ import SwiftUI
 
 /// 按题库分开：先列出题库，点进去再看题和练习
 struct LiteListView: View {
+    @Environment(\.presentationMode) private var presentation
     let isWrong: Bool
     @EnvironmentObject private var store: QuizStore
 
@@ -29,6 +30,11 @@ struct LiteListView: View {
             }
             .listStyle(InsetGroupedListStyle())
             .navigationTitle(isWrong ? "错题本" : "收藏")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if !isWrong { Button("完成") { presentation.wrappedValue.dismiss() } }
+                }
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }

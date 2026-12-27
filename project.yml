@@ -8,8 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.3.12"
-    CURRENT_PROJECT_VERSION: "19"
-    SHUATI_CHANNEL: beta3
+    CURRENT_PROJECT_VERSION: "20"
+    SHUATI_CHANNEL: beta4
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -30,6 +30,12 @@ targets:
       - WidgetShared
       - App
       - Resources
+      - path: Reading
+        excludes:
+          - YanduWeb
+      - path: Reading/YanduWeb
+        type: folder
+        buildPhase: resources
       - path: web
         type: folder
         buildPhase: resources
@@ -61,6 +67,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         CFBundleDocumentTypes:
+          - CFBundleTypeName: 研读 PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.adobe.pdf
           - CFBundleTypeName: 题库压缩包
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -74,8 +85,12 @@ targets:
               - public.json
     dependencies:
       - target: ShuatiWidget
+      - target: ShuatiReadingShare
     settings:
       base:
+        CLANG_ENABLE_MODULES: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Reading/ReaderBridge.h
         PRODUCT_BUNDLE_IDENTIFIER: com.shuati.app
         PRODUCT_NAME: Shuati
 
@@ -88,6 +103,12 @@ targets:
       - WidgetShared
       - Lite
       - Resources
+      - path: Reading
+        excludes:
+          - YanduWeb
+      - path: Reading/YanduWeb
+        type: folder
+        buildPhase: resources
       - path: web
         type: folder
         buildPhase: resources
@@ -119,6 +140,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         CFBundleDocumentTypes:
+          - CFBundleTypeName: 研读 PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.adobe.pdf
           - CFBundleTypeName: 题库压缩包
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -132,8 +158,12 @@ targets:
               - public.json
     dependencies:
       - target: ShuatiLiteWidget
+      - target: ShuatiLiteReadingShare
     settings:
       base:
+        CLANG_ENABLE_MODULES: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Reading/ReaderBridge.h
         PRODUCT_BUNDLE_IDENTIFIER: com.shuati.lite
         PRODUCT_NAME: ShuatiLite
 
@@ -182,6 +212,58 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shuati.lite.widget
         PRODUCT_NAME: ShuatiLiteWidget
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+
+  ShuatiReadingShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - ReadingShare
+    info:
+      path: Generated/ShuatiReadingShare-Info.plist
+      properties:
+        CFBundleDisplayName: 导入研读
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: YDImportController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $entry, SUBQUERY($entry.attachments, $attachment, (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf") OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")).@count == 1).@count == 1'
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shuati.app.readingshare
+        CLANG_ENABLE_MODULES: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+
+  ShuatiLiteReadingShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "14.0"
+    sources:
+      - ReadingShare
+    info:
+      path: Generated/ShuatiLiteReadingShare-Info.plist
+      properties:
+        CFBundleDisplayName: 导入研读兼容版
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: YDImportController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $entry, SUBQUERY($entry.attachments, $attachment, (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf") OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")).@count == 1).@count == 1'
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shuati.lite.readingshare
+        CLANG_ENABLE_MODULES: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
 

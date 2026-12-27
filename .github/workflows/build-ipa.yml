@@ -7,6 +7,8 @@ on:
       - 'App/**'
       - 'Lite/**'
       - 'Shared/**'
+      - 'Reading/**'
+      - 'ReadingShare/**'
       - 'Widget/**'
       - 'WidgetShared/**'
       - 'Resources/**'
@@ -62,6 +64,10 @@ jobs:
               build 2>&1 | tee "build-$app.log"
             bundle="build/Build/Products/Release-iphoneos/$app.app"
             test -s "$bundle/$app"
+            test -s "$bundle/PlugIns/${app}ReadingShare.appex/${app}ReadingShare"
+            test -s "$bundle/YanduWeb/index.html"
+            test -s "$bundle/YanduWeb/actions.js"
+            test ! -e "$bundle/YanduWeb/library.js"
             test -s "$bundle/PlugIns/${app}Widget.appex/${app}Widget"
           done
 

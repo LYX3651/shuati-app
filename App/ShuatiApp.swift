@@ -21,9 +21,6 @@ struct ShuatiApp: App {
                 .environmentObject(settings)
                 .modifier(StudyPresence(today: store.todayCount))
                 .overlay(OpeningAnimation())
-                .onOpenURL { url in
-                    if url.isFileURL { store.importFiles([url]) }
-                }
         }
     }
 }
@@ -31,6 +28,7 @@ struct ShuatiApp: App {
 struct RootView: View {
     @EnvironmentObject private var store: QuizStore
     @State private var tab = 0
+    @StateObject private var reading = ReadingSession()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -41,15 +39,22 @@ struct RootView: View {
                 QuestionListScreen(kind: .wrong)
             }
             .badge(store.wrongCount)
+            Tab("研读", systemImage: "books.vertical.fill", value: 2) {
+                ReadingTab(session: reading)
+            }
             Tab("考试", systemImage: "timer", value: 4) {
                 ExamHomeView()
-            }
-            Tab("收藏", systemImage: "star.fill", value: 2) {
-                QuestionListScreen(kind: .favorites)
             }
             Tab("设置", systemImage: "gearshape.fill", value: 3) {
                 SettingsView()
             }
+        }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            if url.pathExtension.lowercased() == "pdf" {
+                tab = 2
+                _ = reading.controller.openPDF(url)
+            } else { store.importFiles([url]) }
         }
         .tint(Theme.accent)
         .tabBarMinimizeBehavior(.onScrollDown)

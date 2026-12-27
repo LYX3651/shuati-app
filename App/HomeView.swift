@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var store: QuizStore
     @State private var showFormatHelp = false
+    @State private var showFavorites = false
     @State private var showShare = false
 
     var body: some View {
@@ -76,12 +77,21 @@ struct HomeView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
+                    Button { showFavorites = true } label: {
+                        Image(systemName: "star.fill").foregroundStyle(.orange)
+                    }
+                    .accessibilityLabel("收藏")
+                }
+                ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showFormatHelp = true
                     } label: {
                         Image(systemName: "questionmark.circle")
                     }
                 }
+            }
+            .fullScreenCover(isPresented: $showFavorites) {
+                QuestionListScreen(kind: .favorites)
             }
             .sheet(isPresented: $showFormatHelp) {
                 FormatHelpView()

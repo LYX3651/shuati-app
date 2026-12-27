@@ -23,7 +23,6 @@ struct ShuatiLiteApp: App {
                 .environmentObject(settings)
                 .modifier(StudyPresence(today: store.todayCount))
                 .overlay(OpeningAnimation())
-                .onOpenURL { url in if url.isFileURL { store.importFiles([url]) } }
         }
     }
 }
@@ -38,18 +37,28 @@ enum LiteColor {
 struct LiteRootView: View {
     @EnvironmentObject private var store: QuizStore
 
+    @State private var tab = 0
+    @StateObject private var reading = ReadingSession()
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LiteHomeView()
-                .tabItem { Label("刷题", systemImage: "book.fill") }
+                .tabItem { Label("刷题", systemImage: "book.fill") }.tag(0)
             LiteListView(isWrong: true)
-                .tabItem { Label("错题本", systemImage: "xmark.circle.fill") }
+                .tabItem { Label("错题本", systemImage: "xmark.circle.fill") }.tag(1)
+            ReadingTab(session: reading)
+                .tabItem { Label("研读", systemImage: "books.vertical.fill") }.tag(2)
             LiteExamHomeView()
-                .tabItem { Label("考试", systemImage: "timer") }
-            LiteListView(isWrong: false)
-                .tabItem { Label("收藏", systemImage: "star.fill") }
+                .tabItem { Label("考试", systemImage: "timer") }.tag(4)
             LiteSettingsView()
-                .tabItem { Label("设置", systemImage: "gearshape.fill") }
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(3)
+        }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            if url.pathExtension.lowercased() == "pdf" {
+                tab = 2
+                _ = reading.controller.openPDF(url)
+            } else { store.importFiles([url]) }
         }
         .accentColor(LiteColor.accent)
         .alert(item: $store.importNotice) { n in
@@ -109,6 +118,7 @@ struct LiteRestoreCard: View {
 struct LiteHomeView: View {
     @EnvironmentObject private var store: QuizStore
     @State private var showShare = false
+    @State private var showFavorites = false
 
     private func formatDuration(_ minutes: Int) -> String {
         if minutes < 60 {
@@ -172,11 +182,17 @@ struct LiteHomeView: View {
             }
             .listStyle(InsetGroupedListStyle())
             .navigationTitle("刷题")
+            .fullScreenCover(isPresented: $showFavorites) { LiteListView(isWrong: false) }
             .sheet(isPresented: $showShare) { ShareCardView().environmentObject(store) }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: { showShare = true }) {
-                        Image(systemName: "square.and.arrow.up")
+                    HStack(spacing: 18) {
+                        Button(action: { showFavorites = true }) {
+                            Image(systemName: "star.fill").foregroundColor(LiteColor.gold)
+                        }.accessibilityLabel("收藏")
+                        Button(action: { showShare = true }) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {

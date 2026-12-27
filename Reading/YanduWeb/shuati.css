@@ -1,0 +1,104 @@
+/* Inside SwiftUI's safe area: keep one system tab bar and a compact shelf switcher. */
+:root {
+  --side:16px; --tab:0px; --head:64px; --rail:50px;
+  --accent:#5456df; --primary:#585be8; --tint:#e9eaff; --warm:#ef9d29;
+  --line:#74789824; --muted:#60637b; --ink:#191a31; --bg:#f2f4ff;
+  --card:#fff; --paper:#fdfdff; --faint:#f0f2fa; --danger:#d72e4c;
+  --glass:#ffffffa8; --glass-strong:#ffffffec; --glass-line:#676aa51f;
+  --glass-drop:#35377812; --glass-pill:#ffffffbf; --edge:#ffffffca;
+  --sky:radial-gradient(ellipse at 93% -16%,#e4ceff,transparent 61%),
+        radial-gradient(ellipse at -5% 70%,#ffdeef,transparent 48%),
+        radial-gradient(ellipse at 110% 110%,#c4f5ff,transparent 59%),
+        linear-gradient(148deg,#d8e3ff,#f4f5ff 63%,#e4edff);
+}
+:root[data-theme=dark] {
+  --bg:#111320; --card:#24263c; --ink:#f5f5ff; --muted:#bdc1d9; --line:#ffffff1c;
+  --accent:#afb4ff; --primary:#6568e9; --tint:#37395c; --paper:#191b29; --faint:#292b43;
+  --glass:#25263cb8; --glass-strong:#26283ef5; --glass-line:#ffffff17;
+  --glass-pill:#414461c9; --glass-drop:#09091529; --edge:#ffffff1c;
+  --sky:radial-gradient(ellipse at 78% 0,#342960,transparent 62%),
+        radial-gradient(ellipse at -10% 65%,#492941,transparent 58%),linear-gradient(140deg,#152446,#101325 66%,#103443);
+}
+:root[data-theme=paper] {--sky:var(--bg); --edge:var(--line)}
+body {background:var(--sky)}
+#app:not(.read) {top:calc(var(--head) + var(--rail) + var(--safe)); bottom:0; left:0; padding-top:16px; padding-bottom:32px}
+#nav {
+  top:var(--safe); bottom:auto; left:0; right:0; margin:auto;
+  width:calc(100% - 2 * var(--side)); max-width:1040px; height:auto;
+  background:none; border:0; border-radius:0; box-shadow:none; padding:0;
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+#nav header {height:var(--head)}
+#nav header h1 {font-weight:800; letter-spacing:.01em; font-size:27px}
+#nav header button {color:var(--accent); margin-right:0}
+#nav header .plus {color:white}
+#nav header .brand {display:none}
+#nav .navline, .group, .notecard, .stats, .flash, .page .empty, .page .search {
+  border-radius:22px; background:var(--glass); border:1px solid var(--edge);
+  box-shadow:0 7px 20px var(--glass-drop);
+}
+#nav .navline {height:var(--rail); flex-direction:row; padding:2px; border-radius:18px}
+#nav .navline button {
+  flex:1; height:100%; width:auto; min-height:0; padding:0;
+  flex-direction:row; font-size:13px; font-weight:600; border-radius:15px;
+}
+#nav .navline button svg {width:17px; height:17px; margin:0; padding:0; background:none; color:inherit; border-radius:0}
+#nav .navline button span {margin:0 0 0 4px}
+#nav .navline .current:before {display:none}
+#nav .navline .current, .primary, .plus:before {
+  background:linear-gradient(140deg,#7777fc,var(--primary) 82%); color:white;
+  box-shadow:0 3px 8px #4142ce2e,inset 0 1px 1px #ffffff70;
+}
+.hero {border-radius:24px; box-shadow:0 9px 22px #35357822; background:#494db2}
+.heroCopy small,.heroCopy>span {color:#fff; text-shadow:0 1px 4px #25236780}
+.heroCopy b {font-family:inherit; letter-spacing:0}
+.heroCopy em {background:white; color:#484bcc}
+.welcome h2 {font-size:clamp(21px,5.8vw,36px); margin:10px 0 5px; font-weight:800}
+.firstShelf h3 {margin:24px 4px 12px; font-size:19px; font-weight:750}
+.firstShelf .item {min-height:66px; font-size:16px; font-weight:600}
+.firstShelf .item small {font-weight:400; font-size:12px}
+.welcome h2:after {content:"›"; margin-left:8px; opacity:.8}
+.welcome .heroCopy>span {font-size:13px; max-width:90%}
+.firstShelf .item>svg:first-child {
+  padding:7px; width:34px; height:34px; border-radius:11px; color:white;
+  background:linear-gradient(145deg,#8595ff,#5351e8);
+}
+.firstShelf .item:nth-child(2)>svg:first-child {background:linear-gradient(145deg,#47c8c5,#08859d)}
+.firstShelf .item:nth-child(3)>svg:first-child {background:linear-gradient(145deg,#ff96b1,#da568b)}
+.item small {max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.page .empty {padding:38px 18px; margin:12px auto}
+.stats b {font-family:inherit; font-weight:750}
+.chat .modelbar {display:flex; padding:0 0 6px; font-size:13px; color:var(--accent)}
+.chat .modelbar button {min-height:35px; background:var(--tint); border-radius:12px; padding:0 10px}
+.chat .modelbar .readerModel {flex:1; min-width:0; margin-right:6px; justify-content:flex-start}
+.readerModel span {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.readerModel svg {width:16px; height:16px}
+.chat .modelbar .online {background:var(--primary); color:white}
+@media(min-width:580px) {
+  :root {--side:32px; --head:78px}
+  #nav header h1 {font-size:32px}
+  #nav .navline button {font-size:15px}
+  #nav .navline button span {margin-left:8px}
+  #nav .navline button svg {width:19px; height:19px}
+}
+@media(min-width:980px) {
+  :root {--side:46px}
+  .firstShelf {display:grid; grid-template-columns:1.2fr 1fr; grid-template-rows:auto 1fr; grid-column-gap:24px}
+  .firstShelf .welcome {grid-row:1/3; height:270px}
+  .firstShelf h3 {margin-top:8px}
+  .firstShelf .item {min-height:72px}
+  .welcome h2 {font-size:28px}
+}
+@media(max-width:374px) {
+  #nav .navline button svg, .firstShelf .item small {display:none}
+  #nav .navline button span {margin:0}
+  .heroCopy>span {max-width:90%}
+}
+@media(max-height:545px) {
+  :root {--head:48px; --rail:42px}
+  .welcome {height:125px}
+  .chat .modelbar {display:none}
+}
+@media(prefers-reduced-transparency:reduce) {
+  #nav .navline, .stats, .group, .notecard, .page .empty {background:var(--card)}
+}
