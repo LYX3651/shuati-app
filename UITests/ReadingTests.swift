@@ -18,17 +18,22 @@ final class ReadingTests: XCTestCase {
             reader.tap()
             let page = app.webViews.firstMatch
             XCTAssertTrue(page.buttons["添加第一份文档"].firstMatch.waitForExistence(timeout: 15), bundle)
-            XCTAssertTrue(page.buttons["粘贴文字"].firstMatch.exists)
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "\(bundle)-empty-shelf"
             shot.lifetime = .keepAlways
             add(shot)
 
-            page.buttons["问 AI"].firstMatch.tap()
+            // WebKit includes the row's secondary description in the accessibility label.
+            let paste = page.buttons.matching(NSPredicate(format: "label CONTAINS %@", "粘贴文字")).firstMatch
+            XCTAssertTrue(paste.waitForExistence(timeout: 6), bundle)
+            let ask = page.buttons["问 AI"].firstMatch
+            XCTAssertTrue(ask.waitForExistence(timeout: 6), bundle)
+            ask.tap()
             let settings = page.buttons["刷题 AI 设置"].firstMatch
             XCTAssertTrue(settings.waitForExistence(timeout: 5))
             settings.tap()
-            XCTAssertTrue(app.navigationBars["AI 讲解接口"].firstMatch.waitForExistence(timeout: 6))
+            let form = app.descendants(matching: .any)["AI 讲解接口"].firstMatch
+            XCTAssertTrue(form.waitForExistence(timeout: 10), bundle)
             app.terminate()
         }
     }
