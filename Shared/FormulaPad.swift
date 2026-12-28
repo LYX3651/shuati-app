@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Ordinary banks stay native; only math-marked fields start the offline KaTeX renderer.
 struct MathText: View {
+    @Environment(\.colorScheme) private var scheme
+    @State private var height: CGFloat = 1
     let source: String
     var size: CGFloat = 17
     init(_ source: String, size: CGFloat = 17) {
@@ -12,7 +14,11 @@ struct MathText: View {
     var body: some View {
         if source.contains("\\(") || source.contains("\\[") || source.contains("\\begin{")
             || source.filter({ $0 == "$" }).count >= 2 {
-            RichText(text: source, fontSize: size)
+            ZStack(alignment: .topLeading) {
+                if height <= 1 { Text(verbatim: source) }
+                RichTextWebView(text: source, streaming: false, fontSize: size, dark: scheme == .dark, height: $height)
+                    .frame(height: max(1, height)).opacity(height > 1 ? 1 : 0)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Text(verbatim: source)
         }

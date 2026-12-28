@@ -7,14 +7,44 @@ struct MathLayout<Content: View>: View {
     @ObservedObject var session: QuizSession
     let content: () -> Content
     @State private var expanded = false
+    @State private var column: CGFloat?
+    @State private var row: CGFloat = 0.48
+    @GestureState private var drag: CGFloat = 0
+
+    private func limit(_ size: CGFloat, total: CGFloat, side: Bool) -> CGFloat {
+        let minimum: CGFloat = side ? 258 : 110
+        let reserved: CGFloat = side ? 302 : 210
+        return max(0, min(max(minimum, size), total - reserved))
+    }
+
+    private func grip(side: Bool, initial: CGFloat, total: CGFloat) -> some View {
+        Capsule().fill(Color.secondary.opacity(0.46))
+            .frame(width: side ? 4 : 46, height: side ? 52 : 4)
+            .frame(width: side ? 24 : 76, height: side ? 76 : 20)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .updating($drag) { value, state, _ in
+                    state = side ? value.translation.width : value.translation.height
+                }
+                .onEnded { value in
+                    let delta = side ? value.translation.width : value.translation.height
+                    let fraction = limit(initial + delta, total: total, side: side) / max(total, 1)
+                    if side { column = fraction } else { row = fraction }
+                })
+            .accessibilityLabel("调整题目区大小")
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let w = geometry.size.width
             let h = geometry.size.height
             let side = w >= 700 || (w >= 530 && h < 410)
-            let left = expanded || !side ? 0 : min(540, w * 0.42)
-            let top = expanded || side ? 0 : max(0, min(h * 0.39, h - 210))
+            let total = side ? w : h
+            let desired = side ? min(column == nil ? 540 : w, w * (column ?? 0.42)) : h * row
+            let initial = limit(desired, total: total, side: side)
+            let split = expanded ? 0 : limit(initial + drag, total: total, side: side)
+            let left = side ? split : 0
+            let top = side ? 0 : split
             ZStack(alignment: .topLeading) {
                 if !expanded && (side || top > 0) {
                     ScrollView {
@@ -30,6 +60,10 @@ struct MathLayout<Content: View>: View {
                     .id(session.currentRef.key)
                     .frame(width: max(0, w - left), height: max(0, h - top))
                     .offset(x: left, y: top)
+                if split > 0 {
+                    grip(side: side, initial: initial, total: total)
+                        .position(x: side ? left : w / 2, y: side ? h / 2 : top)
+                }
             }
         }
     }
