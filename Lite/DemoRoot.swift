@@ -10,7 +10,9 @@ struct DemoRoot: View {
 
     @ViewBuilder
     private var content: some View {
-        if name == "fill", let s = Demo.session(.fill) {
+        if name.hasPrefix("math") {
+            MathDemo(name: name) { LiteQuizView(session: $0) }
+        } else if name == "fill", let s = Demo.session(.fill) {
             LiteQuizView(session: s)
         } else if name == "essay", let s = Demo.session(.essay, reveal: true) {
             LiteQuizView(session: s)

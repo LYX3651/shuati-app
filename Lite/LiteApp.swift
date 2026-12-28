@@ -129,58 +129,114 @@ struct LiteHomeView: View {
         }
     }
 
-    var body: some View {
-        NavigationView {
-            List {
-                Section(header: Text("学习概况")) {
-                    HStack {
-                        LiteStat(value: "\(store.todayCount)", label: "今日做题")
-                        LiteStat(value: "\(Int(store.overallAccuracy * 100))%", label: "正确率")
-                        LiteStat(value: "\(store.streakDays)", label: "连续天数")
-                        LiteStat(value: "\(store.wrongCount)", label: "错题")
-                    }
-                    .padding(.vertical, 6)
-                    HStack {
-                        LiteStat(value: formatDuration(store.todayStudyMinutes), label: "今日时长")
-                        LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
-                    }
-                    .padding(.vertical, 6)
-                    NavigationLink(destination: StudyReportView()) {
-                        Label("学习报告 · 周报 / 月报 / 年报", systemImage: "chart.bar.fill")
-                    }
-                    NavigationLink(destination: MemoryCurveView()) {
-                        Label("记忆曲线", systemImage: "waveform.path.ecg")
-                    }
-                    NavigationLink(destination: DailyReviewView()) {
-                        Label("总结今日收获", systemImage: "sparkles")
-                    }
-                }
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("学习概况", systemImage: "chart.bar.fill").font(.headline)
+                Spacer()
+                Label("连续 \(store.streakDays) 天", systemImage: "flame.fill").font(.subheadline)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text("\(store.todayCount)").font(.system(size: 46, weight: .bold, design: .rounded))
+                Text("题 · 今日练习").font(.subheadline)
+                Spacer()
+                Label(formatDuration(store.todayStudyMinutes), systemImage: "clock")
+                    .font(.system(.headline, design: .rounded))
+            }
+            Divider().background(Color.white.opacity(0.4))
+            HStack {
+                LiteStat(value: "\(Int(store.overallAccuracy * 100))%", label: "正确率")
+                LiteStat(value: "\(store.wrongCount)", label: "错题")
+                LiteStat(value: formatDuration(store.totalStudyMinutes), label: "总计时长")
+            }
+        }
+        .foregroundColor(.white).padding(20)
+        .background(LinearGradient(gradient: Gradient(colors: [Color(red: 0.25, green: 0.31, blue: 0.80), LiteColor.accent,
+                                                            Color(red: 0.52, green: 0.31, blue: 0.82)]),
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .shadow(color: LiteColor.accent.opacity(0.20), radius: 14, y: 8)
+    }
 
-                Section(header: Text("我的题库（\(store.banks.count)）")) {
-                    if store.banks.isEmpty {
-                        Text("还没有题库，点击右上角导入 .zip 题库")
-                            .foregroundColor(.secondary)
-                    }
-                    ForEach(store.banks) { bank in
-                        NavigationLink(destination: LiteBankView(bankId: bank.id)) {
-                            LiteBankRow(bank: bank)
-                        }
-                    }
-                    Button(action: { FilePicker.pick() }) {
-                        Label("导入题库", systemImage: "square.and.arrow.down")
-                    }
-                }
+    private func shortcut(_ title: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundColor(color).frame(width: 35, height: 35)
+                .background(Circle().fill(color.opacity(0.12)))
+            Text(title).font(.subheadline).fontWeight(.semibold)
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote).foregroundColor(.secondary)
+        }.padding(.vertical, 10).contentShape(Rectangle())
+    }
 
-                if store.isImporting {
-                    Section {
-                        HStack {
-                            ProgressView()
-                            Text("正在导入…").padding(.leading, 8)
-                        }
-                    }
+    private var dashboard: some View {
+        VStack(spacing: 16) {
+            overview
+            VStack(spacing: 0) {
+                NavigationLink(destination: StudyReportView()) {
+                    shortcut("学习报告 · 周报 / 月报 / 年报", icon: "chart.bar.fill", color: LiteColor.accent)
+                }
+                Divider()
+                NavigationLink(destination: MemoryCurveView()) {
+                    shortcut("记忆曲线", icon: "waveform.path.ecg", color: LiteColor.correct)
+                }
+                Divider()
+                NavigationLink(destination: DailyReviewView()) {
+                    shortcut("总结今日收获", icon: "sparkles", color: .purple)
+                }
+            }.padding(.horizontal, 16).padding(.vertical, 4).liteGlass()
+        }
+    }
+
+    private var library: some View {
+        LazyVStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text("我的题库").font(.title2).bold()
+                Text("\(store.banks.count)").font(.subheadline).foregroundColor(.secondary)
+                Spacer()
+                if store.isImporting { ProgressView() }
+                Button(action: { FilePicker.pick() }) {
+                    Label("导入题库", systemImage: "square.and.arrow.down")
+                        .font(.subheadline).foregroundColor(LiteColor.accent).padding(.horizontal, 14)
+                        .frame(height: 40).liteGlass(20)
                 }
             }
-            .listStyle(InsetGroupedListStyle())
+            if store.banks.isEmpty {
+                Text("还没有题库，点击导入 .zip 题库").foregroundColor(.secondary).padding()
+            }
+            ForEach(store.banks) { bank in
+                NavigationLink(destination: LiteBankView(bankId: bank.id)) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "book.closed.fill").font(.title3).foregroundColor(LiteColor.accent)
+                            .frame(width: 42, height: 50)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(LiteColor.accent.opacity(0.10)))
+                        LiteBankRow(bank: bank)
+                        Image(systemName: "chevron.right").font(.caption).foregroundColor(.secondary)
+                    }.padding(15).liteGlass().contentShape(Rectangle())
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            GeometryReader { size in
+                ScrollView {
+                    Group {
+                        if size.size.width >= 750 {
+                            HStack(alignment: .top, spacing: 20) {
+                                dashboard.frame(width: min(410, size.size.width * 0.41))
+                                library
+                            }
+                        } else {
+                            VStack(spacing: 24) { dashboard; library }
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .frame(maxWidth: 1150)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                }.background(LiteAurora())
+            }
             .navigationTitle("刷题")
             .fullScreenCover(isPresented: $showFavorites) { LiteListView(isWrong: false) }
             .sheet(isPresented: $showShare) { ShareCardView().environmentObject(store) }
@@ -213,7 +269,7 @@ struct LiteStat: View {
     var body: some View {
         VStack(spacing: 4) {
             Text(value).font(.headline)
-            Text(label).font(.caption2).foregroundColor(.secondary)
+            Text(label).font(.caption2).opacity(0.80)
         }
         .frame(maxWidth: .infinity)
     }
@@ -275,6 +331,9 @@ struct LiteBankView: View {
                                    detail: store.sequenceIndex(bankId: bankId) > 0 ? "继续第 \(store.sequenceIndex(bankId: bankId) + 1) 题" : nil) {
                             start(.sequential)
                         }
+                        modeButton("数学演算", icon: "pencil.tip", detail: "手写草稿与公式") {
+                            start(.sequential, math: true)
+                        }
                         modeButton("随机练习", icon: "shuffle", detail: nil) { start(.random) }
                         modeButton("错题练习", icon: "xmark.circle", detail: "\(s.wrongBook) 题") { start(.wrong) }
                         modeButton("错题随机练习", icon: "shuffle", detail: "\(s.wrongBook) 题") {
@@ -332,7 +391,7 @@ struct LiteBankView: View {
             Alert(title: Text(h.text))
         }
         .actionSheet(isPresented: $showDelete) {
-            ActionSheet(title: Text("删除题库后，相关错题和收藏也会清除"), buttons: [
+            ActionSheet(title: Text("删除题库后，相关错题、收藏和演算草稿也会清除"), buttons: [
                 .destructive(Text("删除")) {
                     presentationMode.wrappedValue.dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.deleteBank(bankId) }
@@ -357,8 +416,9 @@ struct LiteBankView: View {
         }
     }
 
-    private func start(_ mode: QuizMode, shuffleOptions: Bool = false) {
+    private func start(_ mode: QuizMode, shuffleOptions: Bool = false, math: Bool = false) {
         if let s = store.makeSession(bankId: bankId, mode: mode, recite: recite, shuffleOptions: shuffleOptions) {
+            s.mathMode = math
             session = s
         } else {
             hint = LiteHint(text: (mode == .wrong || mode == .randomWrong) ? "这个题库还没有错题" : (mode == .favorites ? "还没有收藏题目" : "没有可练习的题目"))

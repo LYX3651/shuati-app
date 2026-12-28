@@ -349,7 +349,7 @@ struct QuestionDetailView: View {
                                 if let c = q.chapter { Text(c).font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
                             }
-                            Text(q.stem)
+                            MathText(q.stem, size: 19)
                                 .font(.title3.weight(.semibold))
                                 .lineSpacing(5)
                                 .textSelection(.enabled)
@@ -364,6 +364,7 @@ struct QuestionDetailView: View {
                         .appearAnimation()
 
                         let mine = store.wrongEntry(ref)?.lastSelected ?? store.record(ref)?.selected ?? []
+                        MathDraftLink(ref: ref, question: q)
                         if q.type.isSubjective {
                             ReferenceAnswerCard(answer: q.referenceAnswer)
                                 .appearAnimation(delay: 0.05)
@@ -387,7 +388,7 @@ struct QuestionDetailView: View {
                         if let e = q.explanation, !e.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
-                                Text(e).lineSpacing(4).textSelection(.enabled)
+                                MathText(e).lineSpacing(4).textSelection(.enabled)
                             }
                             .padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)

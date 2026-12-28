@@ -5,6 +5,7 @@ import Combine
 final class QuizSession: ObservableObject, Identifiable {
     let id = UUID()
     let clock = StudyClock()
+    @Published var mathMode = false
     let title: String
     let mode: QuizMode
     let bankId: String?
@@ -61,6 +62,24 @@ final class QuizSession: ObservableObject, Identifiable {
         self.index = min(max(startIndex, 0), max(valid.count - 1, 0))
         prepareOptions()
     }
+
+    #if DEBUG
+    static func mathFixture() -> QuizSession {
+        let s = QuizSession(store: .shared, title: "高等数学", mode: .custom, bankId: nil,
+                            refs: [], startIndex: 0, recite: false)
+        s.questions = [
+            Question(id: "area", type: .single, stem: "曲线 $y=x^2$ 与直线 $y=2x$ 围成的区域面积为（ ）。",
+                     options: [QOption(key: "A", text: "1 / 3"), QOption(key: "B", text: "2 / 3"),
+                               QOption(key: "C", text: "4 / 3"), QOption(key: "D", text: "8 / 3")],
+                     answer: ["C"], explanation: "求出交点后计算 $\\int_0^2(2x-x^2)\\,dx$。", chapter: "定积分", image: nil),
+            Question(id: "limit", type: .fill, stem: "求 $\\lim_{x\\to 0} \\frac{\\sin x}{x}$。",
+                     options: [], answer: ["1"], explanation: nil, chapter: "极限", image: nil)
+        ]
+        s.refs = s.questions.map { QRef(bankId: "debug-math", questionId: $0.id) }
+        s.mathMode = true
+        return s
+    }
+    #endif
 
     // MARK: - 当前题
 

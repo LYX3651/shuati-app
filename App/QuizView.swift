@@ -27,39 +27,38 @@ struct QuizView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
 
-                ScrollView {
-                    ZStack {
-                        QuestionPage(session: session,
-                                     index: session.index,
-                                     onTapOption: handleTap,
-                                     onSubmit: handleSubmit,
-                                     onReveal: handleReveal,
-                                     onRate: handleRate,
-                                     onAI: { Feedback.tap(); showAI = true })
-                            .id(session.index)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                                removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
-                    }
-                    .modifier(ShakeEffect(animatableData: shake))
-                    .padding(.horizontal)
-                    .padding(.top, 14)
-                    .padding(.bottom, 16)
-                }
-                .scrollIndicators(.hidden)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    bottomBar
-                        .padding(.horizontal)
-                        .padding(.vertical, 8)
-                }
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 30)
-                        .onEnded { v in
-                            guard abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
-                            if v.translation.width < -60 { goNext() }
-                            if v.translation.width > 60 { goPrev() }
+                if session.mathMode {
+                    MathLayout(session: session) { questionPage }
+                    bottomBar.padding(.horizontal).padding(.vertical, 6)
+                } else {
+                    ScrollView {
+                        ZStack {
+                            questionPage
+                                .id(session.index)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                                    removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
                         }
-                )
+                        .modifier(ShakeEffect(animatableData: shake))
+                        .padding(.horizontal)
+                        .padding(.top, 14)
+                        .padding(.bottom, 16)
+                    }
+                    .scrollIndicators(.hidden)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        bottomBar
+                            .padding(.horizontal)
+                            .padding(.vertical, 8)
+                    }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 30)
+                            .onEnded { v in
+                                guard abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
+                                if v.translation.width < -60 { goNext() }
+                                if v.translation.width > 60 { goPrev() }
+                            }
+                    )
+                }
             }
 
             ConfettiView(trigger: sparkle, count: 36, origin: UnitPoint(x: 0.5, y: 0.45), duration: 1.4)
@@ -93,6 +92,16 @@ struct QuizView: View {
         }
     }
 
+    private var questionPage: some View {
+        QuestionPage(session: session,
+                     index: session.index,
+                     onTapOption: handleTap,
+                     onSubmit: handleSubmit,
+                     onReveal: handleReveal,
+                     onRate: handleRate,
+                     onAI: { Feedback.tap(); showAI = true })
+    }
+
     // MARK: - 顶栏
 
     private var topBar: some View {
@@ -123,6 +132,12 @@ struct QuizView: View {
                 .frame(height: 44)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassCapsule()
+
+                CircleGlassButton(icon: "pencil.tip", color: session.mathMode ? Theme.accent : .primary) {
+                    Feedback.select()
+                    session.mathMode.toggle()
+                }
+                .accessibilityLabel(session.mathMode ? "收起演算" : "数学演算")
 
                 CircleGlassButton(icon: "square.grid.3x3.fill") {
                     Feedback.tap()
@@ -226,18 +241,18 @@ struct QuizView: View {
         if correct {
             Feedback.correct()
             sparkle += 1
-            if settings.autoNextOnCorrect && !session.isLast {
+            if !session.mathMode && settings.autoNextOnCorrect && !session.isLast {
                 let current = session.index
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
-                    if session.index == current { goNext() }
+                    if !session.mathMode && session.index == current { goNext() }
                 }
             }
         } else {
             Feedback.wrong()
             withAnimation(.linear(duration: 0.45)) { shake += 1 }
         }
-        if session.allAnswered {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { finish() }
+        if session.allAnswered && !session.mathMode {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { if !session.mathMode { finish() } }
         }
     }
 
@@ -323,7 +338,7 @@ struct QuestionPage: View {
                             .foregroundStyle(Theme.wrong)
                     }
                 }
-                Text(q.stem)
+                MathText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
                     .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -408,7 +423,7 @@ struct QuestionPage: View {
                             Label("解析", systemImage: "lightbulb.fill")
                                 .font(.headline)
                                 .foregroundStyle(Theme.gold)
-                            Text(e)
+                            MathText(e)
                                 .font(.body)
                                 .lineSpacing(4)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -451,7 +466,7 @@ struct ReferenceAnswerCard: View {
             Label("参考答案", systemImage: "text.badge.checkmark")
                 .font(.headline)
                 .foregroundStyle(Theme.correct)
-            Text(answer)
+            MathText(answer)
                 .font(.body.weight(.medium))
                 .lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true)
@@ -526,7 +541,7 @@ struct OptionRow: View {
                             .foregroundStyle(state == .selected ? .white : .primary)
                     }
                 }
-                Text(option.text)
+                MathText(option.text).allowsHitTesting(false)
                     .font(.body.weight(state == .normal ? .regular : .semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)

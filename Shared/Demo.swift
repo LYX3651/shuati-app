@@ -176,7 +176,8 @@ enum Demo {
     }
 
     /// 导入 Documents/in.zip → 恢复 → 再导出为 Documents/out.zip
-    static func runBackup() {
+    @MainActor static func runBackup() {
+        guard checkMath() else { log("failed math desk"); return }
         let store = QuizStore.shared
         log("start")
         store.importFiles([documents.appendingPathComponent("in.zip")])

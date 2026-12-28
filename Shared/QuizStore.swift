@@ -148,7 +148,7 @@ final class QuizStore: ObservableObject {
     func replaceAll(banks list: [QuestionBank], user u: UserData, exams e: [ExamRecord]) {
         QuizStore.sequenceOverrides = [:]
         let kept = Set(list.map(\.id))
-        for bank in banks where !kept.contains(bank.id) { PrepNotebook.remove(bank.id) }
+        for bank in banks where !kept.contains(bank.id) { PrepNotebook.remove(bank.id); MathArchive.remove(bank.id) }
         ImageCache.clear()
         user = u
         setBanks(list.sorted { ($0.importedAt ?? .distantPast) > ($1.importedAt ?? .distantPast) })
@@ -507,6 +507,7 @@ final class QuizStore: ObservableObject {
 
     func deleteBank(_ id: String) {
         PrepNotebook.remove(id)
+        MathArchive.remove(id)
         try? fm.removeItem(at: banksURL.appendingPathComponent(id, isDirectory: true))
         var u = user
         let keep: (String) -> Bool = { QRef(key: $0)?.bankId != id }

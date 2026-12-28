@@ -15,19 +15,29 @@ struct LiteQuizView: View {
                 ProgressView(value: session.progress)
                     .padding(.horizontal)
                     .padding(.top, 4)
-                ScrollView {
-                    LiteQuestionContent(session: session, onTap: tap, onSubmit: submit, onRate: rate, onAI: { showAI = true })
-                        .padding()
+                if session.mathMode {
+                    MathLayout(session: session) { questionPage }
+                } else {
+                    ScrollView {
+                        questionPage
+                            .padding()
+                    }
                 }
                 bottomBar
             }
+            .background(LiteAurora())
             .navigationBarTitle(Text("\(session.index + 1) / \(session.count)"), displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("关闭") { presentationMode.wrappedValue.dismiss() }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: 15) {
+                        Button(action: { Feedback.select(); session.mathMode.toggle() }) {
+                            Image(systemName: "pencil.tip")
+                                .frame(width: 32, height: 32)
+                                .background(Circle().fill(LiteColor.accent.opacity(session.mathMode ? 0.16 : 0)))
+                        }.accessibilityLabel(Text(session.mathMode ? "收起演算" : "数学演算"))
                         Button(action: { showSheet = true }) {
                             Image(systemName: "square.grid.2x2")
                         }
@@ -72,6 +82,10 @@ struct LiteQuizView: View {
         .navigationViewStyle(StackNavigationViewStyle())
     }
 
+    private var questionPage: some View {
+        LiteQuestionContent(session: session, onTap: tap, onSubmit: submit, onRate: rate, onAI: { showAI = true })
+    }
+
     private var bottomBar: some View {
         HStack {
             Button(action: prev) {
@@ -96,8 +110,9 @@ struct LiteQuizView: View {
                 }
             }
         }
-        .padding()
-        .background(Color(UIColor.secondarySystemBackground))
+        .font(.system(.subheadline, design: .rounded))
+        .padding(.horizontal, 18).frame(height: 52)
+        .liteGlass(26).padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private func tap(_ key: String) {
@@ -121,17 +136,17 @@ struct LiteQuizView: View {
     private func react(_ correct: Bool) {
         if correct {
             Feedback.correct()
-            if settings.autoNextOnCorrect && !session.isLast {
+            if !session.mathMode && settings.autoNextOnCorrect && !session.isLast {
                 let i = session.index
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                    if session.index == i { next() }
+                    if !session.mathMode && session.index == i { next() }
                 }
             }
         } else {
             Feedback.wrong()
         }
-        if session.allAnswered {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { finish() }
+        if session.allAnswered && !session.mathMode {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !session.mathMode { finish() } }
         }
     }
 
@@ -170,29 +185,31 @@ struct LiteQuestionContent: View {
         let reciting = session.currentReciting
 
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(q.type.title)
-                    .font(.caption)
-                    .bold()
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(LiteColor.accent))
-                if let c = q.chapter {
-                    Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(q.type.title)
+                        .font(.caption)
+                        .bold()
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(LiteColor.accent))
+                    if let c = q.chapter {
+                        Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    if let w = store.wrongEntry(ref) {
+                        Text("已错 \(w.wrongCount) 次").font(.caption).foregroundColor(LiteColor.wrong)
+                    }
                 }
-                Spacer()
-                if let w = store.wrongEntry(ref) {
-                    Text("已错 \(w.wrongCount) 次").font(.caption).foregroundColor(LiteColor.wrong)
-                }
-            }
-            Text(q.stem)
-                .font(.headline)
-                .fixedSize(horizontal: false, vertical: true)
+                MathText(q.stem, size: 19)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
-                Image(uiImage: img).resizable().scaledToFit()
-            }
+                if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
+                    Image(uiImage: img).resizable().scaledToFit()
+                }
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).liteGlass()
 
             ForEach(q.options) { opt in
                 LiteOptionRow(option: opt, state: session.optionState(opt.key), original: session.originalLabel(opt.key, at: session.index)) {
@@ -231,14 +248,15 @@ struct LiteQuestionContent: View {
             if reveal {
                 VStack(alignment: .leading, spacing: 8) {
                     if let r = session.currentResult {
-                        Text(q.type.isSubjective ? (r ? "✅ 已标记为掌握" : "📌 没掌握，已加入错题本")
-                                                 : (r ? "✅ 回答正确" : "❌ 回答错误，已加入错题本"))
+                        Label(q.type.isSubjective ? (r ? "已标记为掌握" : "没掌握，已加入错题本")
+                                                 : (r ? "回答正确" : "回答错误，已加入错题本"),
+                              systemImage: r ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .font(.headline)
                             .foregroundColor(r ? LiteColor.correct : LiteColor.wrong)
                     }
                     if q.type.isSubjective {
                         Text("参考答案").font(.subheadline).bold()
-                        Text(q.referenceAnswer)
+                        MathText(q.referenceAnswer)
                             .foregroundColor(LiteColor.correct)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
@@ -255,12 +273,12 @@ struct LiteQuestionContent: View {
                     if let e = q.explanation, !e.isEmpty {
                         Divider()
                         Text("解析").font(.subheadline).bold()
-                        Text(e).font(.body).fixedSize(horizontal: false, vertical: true)
+                        MathText(e).font(.body).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemBackground)))
+                .liteGlass()
 
                 if q.type.isSubjective && session.currentResult == nil {
                     HStack(spacing: 12) {
@@ -310,7 +328,7 @@ struct LiteOptionRow: View {
                     .foregroundColor(state == .normal ? .primary : .white)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(badge))
-                Text(option.text)
+                MathText(option.text).allowsHitTesting(false)
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -320,8 +338,8 @@ struct LiteOptionRow: View {
                 }
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(border, lineWidth: state == .normal ? 1 : 2))
+            .background(RoundedRectangle(cornerRadius: 18).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(border, lineWidth: state == .normal ? 1 : 2))
         }
         .buttonStyle(PlainButtonStyle())
     }
@@ -337,7 +355,7 @@ struct LiteOptionRow: View {
 
     private var fill: Color {
         switch state {
-        case .normal: return Color(UIColor.secondarySystemBackground)
+        case .normal: return Color(UIColor.secondarySystemGroupedBackground).opacity(0.80)
         case .selected: return LiteColor.accent.opacity(0.12)
         case .correct: return LiteColor.correct.opacity(0.15)
         case .missed: return LiteColor.correct.opacity(0.08)

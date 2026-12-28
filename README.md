@@ -31,6 +31,12 @@
 
 ## 选择版本
 
+**0.3.13 beta1 · 数学演算**（仅 iOS 预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases?q=0.3.13)。Android 保持 beta3。
+
+在题库选择「数学演算」沿用顺序进度，也可在任意练习点笔尖图标。宽屏左右分栏，窄屏上下排列。双指缩放、移动，点展开按钮专心演算；「公式」里选择模板，用「下一空」跳转，支持复制 LaTeX。演算中手动切题，主观题仍需查看答案后自行判断。
+
+草稿按题保存在本机，可从错题或收藏详情继续编辑。「…」可切换纸张、恢复最近 5 个旧版本或导出 PDF（公式保留为 LaTeX，查看答案后才附解析）。草稿不随全局备份跨设备迁移，删除题库时一并清理。
+
 **0.3.12 beta5 · PDF 阅读计入学习时长**（仅 iOS 预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-30-1)。Android 保持 beta3。
 
 **0.3.12 beta4 · 研读**（仅 iOS 预发布）：[iOS 26+ / iOS 14+](https://github.com/LYX3651/shuati-app/releases/tag/ios-build-29-1)。Android 保持 beta3。

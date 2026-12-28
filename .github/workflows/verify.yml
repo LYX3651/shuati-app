@@ -92,6 +92,29 @@ jobs:
               fi
             done
           done
+      - name: Check math layouts on iPad Pro
+        run: |
+          PAD=$(xcrun simctl list devices available | grep "iPad Pro" | grep '13-inch' | head -1 | grep -oE "[0-9A-F-]{36}")
+          test -n "$PAD"
+          mkdir -p math-shots
+          xcrun simctl boot "$PAD"
+          trap 'xcrun simctl shutdown "$PAD" || true' EXIT
+          xcrun simctl bootstatus "$PAD" -b
+          for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
+            NAME=${APP%%:*}; ID=${APP##*:}
+            xcrun simctl install "$PAD" "build/Build/Products/Debug-iphonesimulator/$NAME.app"
+            for S in math390 math768 math1440 math home; do
+              SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$PAD" "$ID"
+              sleep 4
+              xcrun simctl io "$PAD" screenshot "math-shots/$NAME-$S.png"
+              xcrun simctl terminate "$PAD" "$ID"
+              sips -Z 1300 "math-shots/$NAME-$S.png" >/dev/null
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: math-shots
+          path: math-shots
       - name: Restore through the real file picker
         run: |
           # 把 Lite 版导出的备份放进「我的 iPhone」，再像用户一样点按恢复

@@ -152,7 +152,7 @@ struct LiteDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(q.type.title).font(.caption).foregroundColor(.secondary)
-                        Text(q.stem).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        MathText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                             Image(uiImage: img).resizable().scaledToFit()
                         }
@@ -160,9 +160,10 @@ struct LiteDetailView: View {
                             LiteOptionRow(option: opt, state: state(opt.key, q: q, mine: mine)) {}
                                 .allowsHitTesting(false)
                         }
-                        Text(q.type.isSubjective ? "参考答案：\n\(q.referenceAnswer)" : "正确答案：\(q.answerDisplay)")
+                        MathDraftLink(ref: ref, question: q)
+                        MathText(q.type.isSubjective ? "参考答案：\n\(q.referenceAnswer)" : "正确答案：\(q.answerDisplay)")
                             .foregroundColor(LiteColor.correct)
-                            .bold()
+                            .font(.headline)
                             .fixedSize(horizontal: false, vertical: true)
                         if !mine.isEmpty && !q.isCorrect(mine) {
                             Text("上次答案：\(q.display(for: mine))").foregroundColor(LiteColor.wrong)
@@ -170,7 +171,7 @@ struct LiteDetailView: View {
                         if let e = q.explanation, !e.isEmpty {
                             Divider()
                             Text("解析").bold()
-                            Text(e).fixedSize(horizontal: false, vertical: true)
+                            MathText(e).fixedSize(horizontal: false, vertical: true)
                         }
                         if let ai = store.cachedAI(ref) {
                             Divider()
