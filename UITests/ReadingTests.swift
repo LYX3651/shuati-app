@@ -34,7 +34,10 @@ final class ReadingTests: XCTestCase {
             XCTAssertTrue(reader.waitForExistence(timeout: 5))
             reader.tap()
             let page = app.webViews.firstMatch
-            XCTAssertTrue(page.buttons["添加第一份文档"].firstMatch.waitForExistence(timeout: 15), bundle)
+            // Wait for the native container and the first WebKit accessibility tree
+            // separately. A cold AX snapshot can take >12s on a loaded simulator.
+            XCTAssertTrue(page.waitForExistence(timeout: 20), bundle)
+            XCTAssertTrue(page.buttons["添加第一份文档"].firstMatch.waitForExistence(timeout: 60), bundle)
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "\(bundle)-empty-shelf"
             shot.lifetime = .keepAlways
