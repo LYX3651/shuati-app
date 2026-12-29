@@ -1,6 +1,36 @@
 import XCTest
 
 final class MathDeskTests: XCTestCase {
+    func testOrdinaryPracticeHasNoMathTools() {
+        continueAfterFailure = false
+        for bundle in ["com.shuati.app", "com.shuati.lite"] {
+            let app = XCUIApplication(bundleIdentifier: bundle)
+            app.launchEnvironment["SHUATI_DEMO"] = "fill"
+            app.launch()
+            XCTAssertTrue(app.buttons["查看答案"].firstMatch.waitForExistence(timeout: 15), bundle)
+            for label in ["数学演算", "收起演算", "展开演算", "公式", "魔法圈画"] {
+                XCTAssertFalse(app.buttons[label].firstMatch.exists, label)
+            }
+            app.terminate()
+        }
+    }
+
+    func testMagicSelectionAndSendPreview() {
+        continueAfterFailure = false
+        for bundle in ["com.shuati.app", "com.shuati.lite"] {
+            let app = XCUIApplication(bundleIdentifier: bundle)
+            app.launchEnvironment["SHUATI_DEMO"] = "magic"
+            app.launch()
+            for label in ["帮我计算", "转文字", "问 AI"] {
+                XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 15), label)
+            }
+            app.buttons["问 AI"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["发送圈内图片"].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.buttons["复制图片"].firstMatch.exists)
+            app.terminate()
+        }
+    }
+
     func testTemplateAndReturnToDraft() {
         continueAfterFailure = false
         for bundle in ["com.shuati.app", "com.shuati.lite"] {
@@ -12,6 +42,8 @@ final class MathDeskTests: XCTestCase {
                 XCTAssertTrue(button.waitForExistence(timeout: 12), "\(bundle) \(label)")
                 button.tap()
             }
+            tap("魔法圈画")
+            tap("取消")
             tap("展开演算")
             tap("公式")
             tap("分数")

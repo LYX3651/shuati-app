@@ -1,7 +1,7 @@
 """把常见格式的 PDF 题库转换成 bank.json（客观题）
 
 用法:
-    python pdf2bank.py <题库.pdf> [--title 题库名] [--out 输出目录]
+    python pdf2bank.py <题库.pdf> [--title 题库名] [--out 输出目录] [--requires-calculation]
 
 支持的常见排版（可混合）:
     一、单项选择题            -> 之后的题默认 single
@@ -212,6 +212,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf")
     ap.add_argument("--title")
+    ap.add_argument("--requires-calculation", action="store_true", help="明确声明为计算题库，默认关闭")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
@@ -224,7 +225,8 @@ def main():
     apply_answer_key(raw_qs, lines)
     qs, problems = finalize(raw_qs)
 
-    bank = {"id": re.sub(r"[\\/:*?\"<>|\s]+", "_", title), "title": title, "questions": qs}
+    bank = {"id": re.sub(r"[\\/:*?\"<>|\s]+", "_", title), "title": title,
+            "requiresCalculation": args.requires_calculation, "questions": qs}
     json_path = os.path.join(out_dir, "bank.json")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(bank, f, ensure_ascii=False, indent=1)

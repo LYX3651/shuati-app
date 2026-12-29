@@ -21,6 +21,27 @@ class BankExamples(unittest.TestCase):
         self.assertEqual(validate(self.bank), [])
         self.assertEqual({q["type"] for q in self.bank["questions"]}, VALID_TYPES)
 
+    def test_calculation_flag_is_optional_and_bank_scoped(self):
+        self.assertIs(self.bank.pop("requiresCalculation"), False)
+        self.assertEqual(validate(self.bank), [])
+        for flag in (True, False):
+            self.assertEqual(validate(dict(self.bank, requiresCalculation=flag)), [])
+        for flag in (0, 1, "true", "false", None, {}):
+            with self.subTest(flag=flag):
+                issues = validate(dict(self.bank, requiresCalculation=flag))
+                self.assertTrue(any("requiresCalculation" in issue for issue in issues))
+        self.bank["questions"][0]["requiresCalculation"] = True
+        self.assertTrue(any("题库根对象" in issue for issue in validate(self.bank)))
+
+    def test_calculation_example_round_trip(self):
+        source = EXAMPLE.with_name("calculation.json")
+        bank = json.loads(source.read_text(encoding="utf-8"))
+        self.assertEqual(validate(bank), [])
+        self.assertIs(bank["requiresCalculation"], True)
+        with tempfile.TemporaryDirectory() as folder:
+            with ZipFile(pack(str(source), str(Path(folder) / "math.zip"))) as archive:
+                self.assertEqual(json.loads(archive.read("bank.json")), bank)
+
     def test_readme_snippets_are_real_banks(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         snippets = re.findall(r"```json\n(.*?)\n```", readme, re.DOTALL)

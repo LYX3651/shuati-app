@@ -16,12 +16,16 @@ VALID_TYPES = {"single", "multiple", "judge", "fill", "essay"}
 
 def validate(bank: dict) -> list[str]:
     problems = []
+    if "requiresCalculation" in bank and not isinstance(bank["requiresCalculation"], bool):
+        problems.append("题库 requiresCalculation 必须是布尔值 true 或 false，其他值不会开启演算")
     qs = bank.get("questions", [])
     if not qs:
         problems.append("没有题目")
     seen = set()
     for i, q in enumerate(qs, 1):
         tag = f"第{i}题(id={q.get('id')})"
+        if "requiresCalculation" in q:
+            problems.append(f"{tag} requiresCalculation 只能放在题库根对象，与 questions 同级")
         qid = str(q.get("id", i))
         if qid in seen:
             problems.append(f"{tag} id 重复")

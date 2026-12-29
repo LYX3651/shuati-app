@@ -1,8 +1,21 @@
 import SwiftUI
 
+// Default closed: a new screen must supply the source bank's declaration.
+private struct CalculationEnabledKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var calculationEnabled: Bool {
+        get { self[CalculationEnabledKey.self] }
+        set { self[CalculationEnabledKey.self] = newValue }
+    }
+}
+
 /// Ordinary banks stay native; only math-marked fields start the offline KaTeX renderer.
 struct MathText: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.calculationEnabled) private var enabled
     @State private var height: CGFloat = 1
     let source: String
     var size: CGFloat = 17
@@ -12,8 +25,8 @@ struct MathText: View {
     }
 
     var body: some View {
-        if source.contains("\\(") || source.contains("\\[") || source.contains("\\begin{")
-            || source.filter({ $0 == "$" }).count >= 2 {
+        if enabled && (source.contains("\\(") || source.contains("\\[") || source.contains("\\begin{")
+            || source.filter({ $0 == "$" }).count >= 2) {
             ZStack(alignment: .topLeading) {
                 if height <= 1 { Text(verbatim: source) }
                 RichTextWebView(text: source, streaming: false, fontSize: size, dark: scheme == .dark, height: $height)

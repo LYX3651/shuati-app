@@ -5,7 +5,21 @@ import Combine
 final class QuizSession: ObservableObject, Identifiable {
     let id = UUID()
     let clock = StudyClock()
-    @Published var mathMode = false
+    @Published private var mathRequested = false
+
+    // Mixed practice can change banks on every jump. Keep the user's choice,
+    // but never expose the desk or change automatic progression on a plain bank.
+    func allowsCalculation(at i: Int) -> Bool {
+        refs.indices.contains(i) && store.allowsCalculation(refs[i])
+    }
+
+    var allowsCalculation: Bool { allowsCalculation(at: index) }
+
+    var mathMode: Bool {
+        get { mathRequested && allowsCalculation }
+        set { mathRequested = newValue && allowsCalculation }
+    }
+
     let title: String
     let mode: QuizMode
     let bankId: String?
@@ -65,9 +79,7 @@ final class QuizSession: ObservableObject, Identifiable {
 
     #if DEBUG
     static func mathFixture() -> QuizSession {
-        let s = QuizSession(store: .shared, title: "高等数学", mode: .custom, bankId: nil,
-                            refs: [], startIndex: 0, recite: false)
-        s.questions = [
+        let questions = [
             Question(id: "area", type: .single, stem: "曲线 $y=x^2$ 与直线 $y=2x$ 围成的区域面积为（ ）。",
                      options: [QOption(key: "A", text: "1 / 3"), QOption(key: "B", text: "2 / 3"),
                                QOption(key: "C", text: "4 / 3"), QOption(key: "D", text: "8 / 3")],
@@ -75,7 +87,11 @@ final class QuizSession: ObservableObject, Identifiable {
             Question(id: "limit", type: .fill, stem: "求 $\\lim_{x\\to 0} \\frac{\\sin x}{x}$。",
                      options: [], answer: ["1"], explanation: nil, chapter: "极限", image: nil)
         ]
-        s.refs = s.questions.map { QRef(bankId: "debug-math", questionId: $0.id) }
+        let bank = QuestionBank(id: Demo.name?.hasPrefix("magic") == true ? "debug-magic" : "debug-math", title: "高等数学", subtitle: nil, importedAt: nil,
+                                questions: questions, requiresCalculation: true)
+        let store = QuizStore(fixtureBanks: [bank])
+        let s = QuizSession(store: store, title: bank.title, mode: .custom, bankId: bank.id,
+                            refs: store.refs(for: bank.id), startIndex: 0, recite: false)
         s.mathMode = true
         return s
     }

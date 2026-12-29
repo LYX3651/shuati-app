@@ -16,7 +16,7 @@ jobs:
   build:
     outputs:
       version: ${{ steps.version.outputs.label }}
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.repository == 'LYX3651/shuati-app')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.repository == 'LYX3651/shuati-app' && !contains(github.event.head_commit.message, '[ios-only]')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:

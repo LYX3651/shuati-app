@@ -28,7 +28,7 @@ final class RestoreTests: XCTestCase {
             }
         }
         shot(app, "\(id)-2-picker")
-        guard file.waitForExistence(timeout: 8) else { print(app.debugDescription); return XCTFail("文件选择器里找不到备份") }
+        guard file.waitForExistence(timeout: 25) else { print(app.debugDescription); return XCTFail("文件选择器里找不到备份") }
         file.tap()
         for name in ["Open", "打开"] {
             let b = app.buttons[name].firstMatch

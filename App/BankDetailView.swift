@@ -65,8 +65,10 @@ struct BankDetailView: View {
                         ModeTile(icon: "list.number", title: "顺序练习",
                                  subtitle: seq > 0 ? "继续第 \(min(seq + 1, bank.questions.count)) 题" : "从第 1 题开始",
                                  color: Theme.accent) { start(.sequential) }
-                        ModeTile(icon: "pencil.tip", title: "数学演算", subtitle: "手写草稿与公式", color: Theme.violet) {
-                            start(.sequential, math: true)
+                        if bank.requiresCalculation == true {
+                            ModeTile(icon: "pencil.tip", title: "数学演算", subtitle: "手写草稿与公式", color: Theme.violet) {
+                                start(.sequential, math: true)
+                            }
                         }
                         ModeTile(icon: "shuffle", title: "随机练习", subtitle: "打乱顺序刷题", color: Theme.pink) { start(.random) }
                         ModeTile(icon: "list.bullet.indent", title: "章节练习",
@@ -136,7 +138,7 @@ struct BankDetailView: View {
         .confirmationDialog("重置后将清空该题库的做题记录（错题本和收藏保留）", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("重置进度", role: .destructive) { store.resetProgress(bankId: bank.id) }
         }
-        .confirmationDialog("删除题库后，相关错题、收藏和演算草稿也会被清除", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("删除题库后，相关错题、收藏和本地资料也会被清除", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除题库", role: .destructive) {
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.deleteBank(bank.id) }

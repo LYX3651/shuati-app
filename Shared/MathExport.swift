@@ -9,7 +9,7 @@ struct MathExport: Identifiable {
     /// Always pair the original option order with the original explanation. Keep
     /// formulas as selectable TeX in the PDF, even when a template is unfinished.
     static func make(question: Question, image: UIImage?, revealed: Bool, formula: String,
-                     drawing: PKDrawing) throws -> MathExport {
+                     drawing: PKDrawing, pins: [MathPin] = []) throws -> MathExport {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("数学演算.pdf")
@@ -54,6 +54,7 @@ struct MathExport: Identifiable {
             }
             var parts = [question.stem] + question.options.map { "\($0.key).  \($0.text)" }
             if !formula.isEmpty { parts += ["\n我的公式（LaTeX）", formula] }
+            if !pins.isEmpty { parts += ["\n圈画笔记"] + pins.map(\.text) }
             prose(parts.joined(separator: "\n"), "原题与公式")
             if let image = image, image.size.width > 0, image.size.height > 0 {
                 begin("题图")

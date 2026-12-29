@@ -57,7 +57,8 @@ data class QuestionBank(
     val title: String,
     val subtitle: String? = null,
     val importedAt: Long = 0,
-    val questions: List<Question>
+    val questions: List<Question>,
+    val requiresCalculation: Boolean = false
 ) {
     val chapters: List<String>
         get() = questions.mapNotNull { it.chapter?.takeIf { c -> c.isNotBlank() } }.distinct()

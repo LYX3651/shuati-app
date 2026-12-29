@@ -254,7 +254,7 @@ struct LiteExamView: View {
                 }
                 Spacer()
             }
-            Text(q.stem).font(.headline).fixedSize(horizontal: false, vertical: true)
+            MathText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
             if let url = store.imageURL(for: q, bankId: eq.ref.bankId), let img = ImageCache.image(at: url) {
                 Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity)
             }
@@ -265,6 +265,7 @@ struct LiteExamView: View {
                 LiteOptionRow(option: o, state: selected.contains(o.key) ? .selected : .normal) { tap(o.key) }
             }
         }
+        .environment(\.calculationEnabled, store.allowsCalculation(eq.ref))
     }
 
     private func tap(_ key: String) {
@@ -495,7 +496,7 @@ struct LiteExamItemDetail: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("\(q.type.title) · \(item.chapter) · 用时 \(Int(item.seconds)) 秒")
                             .font(.caption).foregroundColor(.secondary)
-                        Text(q.stem).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        MathText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(ordered(q).enumerated()), id: \.offset) { i, o in
                             LiteOptionRow(option: QOption(key: q.type == .judge ? o.key : letter(i), text: o.text),
                                           state: state(o.key, q)) {}
@@ -505,12 +506,13 @@ struct LiteExamItemDetail: View {
                             .foregroundColor(item.correct ? LiteColor.correct : LiteColor.wrong)
                         if let e = q.explanation, !e.isEmpty {
                             Text("解析").bold()
-                            Text(e)
+                            MathText(e)
                         }
                         Button("AI 讲解这道题") { showAI = true }
                             .padding(.top, 6)
                     }
                     .padding()
+                    .environment(\.calculationEnabled, store.allowsCalculation(ref))
                     .sheet(isPresented: $showAI) {
                         LiteAIView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected, logID: item.logID)
                             .environmentObject(store)

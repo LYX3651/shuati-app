@@ -331,8 +331,10 @@ struct LiteBankView: View {
                                    detail: store.sequenceIndex(bankId: bankId) > 0 ? "继续第 \(store.sequenceIndex(bankId: bankId) + 1) 题" : nil) {
                             start(.sequential)
                         }
-                        modeButton("数学演算", icon: "pencil.tip", detail: "手写草稿与公式") {
-                            start(.sequential, math: true)
+                        if bank.requiresCalculation == true {
+                            modeButton("数学演算", icon: "pencil.tip", detail: "手写草稿与公式") {
+                                start(.sequential, math: true)
+                            }
                         }
                         modeButton("随机练习", icon: "shuffle", detail: nil) { start(.random) }
                         modeButton("错题练习", icon: "xmark.circle", detail: "\(s.wrongBook) 题") { start(.wrong) }
@@ -391,7 +393,7 @@ struct LiteBankView: View {
             Alert(title: Text(h.text))
         }
         .actionSheet(isPresented: $showDelete) {
-            ActionSheet(title: Text("删除题库后，相关错题、收藏和演算草稿也会清除"), buttons: [
+            ActionSheet(title: Text("删除题库后，相关错题、收藏和本地资料也会清除"), buttons: [
                 .destructive(Text("删除")) {
                     presentationMode.wrappedValue.dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.deleteBank(bankId) }

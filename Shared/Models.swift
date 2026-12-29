@@ -89,6 +89,8 @@ struct QuestionBank: Codable, Identifiable, Hashable {
     var subtitle: String?
     var importedAt: Date?
     var questions: [Question]
+    // Missing on legacy banks and backups. Only an explicit JSON true opts in.
+    var requiresCalculation: Bool? = nil
 
     var chapters: [String] {
         var seen = Set<String>()
@@ -104,6 +106,7 @@ struct QuestionBank: Codable, Identifiable, Hashable {
 
     static func == (lhs: QuestionBank, rhs: QuestionBank) -> Bool {
         lhs.id == rhs.id && lhs.questions.count == rhs.questions.count && lhs.title == rhs.title
+            && lhs.requiresCalculation == rhs.requiresCalculation
     }
 
     func hash(into hasher: inout Hasher) {

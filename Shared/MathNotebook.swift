@@ -6,14 +6,22 @@ enum PaperStyle: String, CaseIterable, Codable {
     case grid = "方格", ruled = "横线", blank = "白纸"
 }
 
+struct MathPin: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var text: String
+    var point: CGPoint
+    var scale: CGFloat = 1
+}
+
 struct MathPage: Codable, Equatable {
     var ink: Data
     var formula: String
     var paper: PaperStyle
     var date: Date
+    var pins: [MathPin]? = nil // absent in beta1
 
     func matches(_ other: MathPage) -> Bool {
-        ink == other.ink && formula == other.formula && paper == other.paper
+        ink == other.ink && formula == other.formula && paper == other.paper && (pins ?? []) == (other.pins ?? [])
     }
 }
 
@@ -94,6 +102,7 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
     private var dirty = false
     private var unreadable = false
     private var paperHeight: CGFloat = 2400
+    @Published private(set) var pins: [MathPin] = [] { didSet { changed() } }
     @Published var formula = "" { didSet { if formula != oldValue { changed() } } }
     @Published var paper = PaperStyle.grid {
         didSet {
@@ -155,12 +164,28 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
         let drawing = try PKDrawing(data: page.ink)
         canvas.drawing = drawing
         canvas.undoManager?.removeAllActions()
+        pins = page.pins ?? []
         formula = page.formula
         paper = page.paper
         paperView.style = page.paper
         canvas.setZoomScale(1, animated: false)
         canvas.setContentOffset(.zero, animated: false)
         updateSize()
+    }
+
+    func replacePins(_ next: [MathPin]) {
+        guard next != pins else { return }
+        let previous = pins
+        canvas.undoManager?.registerUndo(withTarget: self) { target in target.replacePins(previous) }
+        pins = next
+    }
+
+    func pin(_ text: String, below anchor: CGPoint) {
+        let offset = canvas.contentOffset, z = canvas.zoomScale
+        let x = min(max(100, anchor.x * z - offset.x), max(100, canvas.bounds.width - 100))
+        let y = min(max(46, anchor.y * z - offset.y + 58), max(46, canvas.bounds.height - 105))
+        let point = CGPoint(x: max(0, x + offset.x) / z, y: max(0, y + offset.y) / z)
+        replacePins(pins + [MathPin(text: text, point: point)])
     }
 
     private func applyTool() {
@@ -175,13 +200,18 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
     private func updateSize() {
         let z = max(canvas.zoomScale, 0.5)
         let ink = canvas.drawing.bounds
-        let extent = ink.isNull ? .zero : CGPoint(x: ink.maxX, y: ink.maxY)
+        var extent = ink.isNull ? .zero : CGPoint(x: ink.maxX, y: ink.maxY)
+        for pin in pins {
+            extent.x = max(extent.x, pin.point.x + 110)
+            extent.y = max(extent.y, pin.point.y + 50)
+        }
         paperHeight = max(paperHeight, extent.y + 800)
         let size = CGSize(width: max(1024, extent.x + 50) * z, height: paperHeight * z)
         if canvas.contentSize != size { canvas.contentSize = size }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if !pins.isEmpty { objectWillChange.send() }
         paperView.offset = scrollView.contentOffset
         paperView.setNeedsDisplay()
         if !scrollView.isZooming && scrollView.bounds.maxY > paperHeight * scrollView.zoomScale - 250 {
@@ -191,6 +221,7 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        if !pins.isEmpty { objectWillChange.send() }
         paperView.zoom = scrollView.zoomScale
         paperView.offset = scrollView.contentOffset
         paperView.setNeedsDisplay()
@@ -214,11 +245,12 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
         guard dirty, !unreadable else { return }
         updateSize()
         let drawing = canvas.drawing
-        if baseline.isEmpty && drawing.bounds.isNull && formula.isEmpty && paper == .grid {
+        if baseline.isEmpty && drawing.bounds.isNull && formula.isEmpty && pins.isEmpty && paper == .grid {
             dirty = false
             return
         }
-        let page = MathPage(ink: drawing.dataRepresentation(), formula: formula, paper: paper, date: Date())
+        let page = MathPage(ink: drawing.dataRepresentation(), formula: formula, paper: paper, date: Date(),
+                            pins: pins.isEmpty ? nil : pins)
         // One previous version per visit, not one per pen stroke.
         let same = baseline.first.map { page.matches($0) } ?? false
         let pages = same ? baseline : [page] + Array(baseline.prefix(5))
@@ -249,6 +281,7 @@ final class MathNotebook: NSObject, ObservableObject, PKCanvasViewDelegate {
             canvas.drawing = PKDrawing()
             canvas.undoManager?.removeAllActions()
             canvas.setContentOffset(.zero, animated: false)
+            pins = []
             formula = ""
             paper = .grid
             dirty = false

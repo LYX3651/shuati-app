@@ -26,12 +26,17 @@ enum BankParser {
         var title = fallbackTitle
         var subtitle: String?
         var id: String?
+        var requiresCalculation: Bool?
         var rawQuestions: [Any] = []
 
         if let dict = obj as? [String: Any] {
             title = string(dict, ["title", "name", "标题", "题库名称"]) ?? fallbackTitle
             subtitle = string(dict, ["subtitle", "description", "desc", "说明"])
             id = string(dict, ["id", "bankId", "bank_id"])
+            // JSONSerialization bridges both 1 and true to NSNumber.
+            if isBool(dict["requiresCalculation"]) {
+                requiresCalculation = dict["requiresCalculation"] as? Bool
+            }
             for k in ["questions", "items", "data", "list", "题目"] {
                 if let arr = dict[k] as? [Any] { rawQuestions = arr; break }
             }
@@ -54,7 +59,8 @@ enum BankParser {
                             title: title,
                             subtitle: subtitle,
                             importedAt: Date(),
-                            questions: questions)
+                            questions: questions,
+                            requiresCalculation: requiresCalculation)
     }
 
     static func makeDecoder() -> JSONDecoder {

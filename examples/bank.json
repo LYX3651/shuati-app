@@ -2,6 +2,7 @@
   "id": "shuati-demo-science",
   "title": "五道题认识月球",
   "subtitle": "五种题型 · 可直接导入",
+  "requiresCalculation": false,
   "questions": [
     {
       "id": "moon-1",

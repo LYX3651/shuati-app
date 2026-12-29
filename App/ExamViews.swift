@@ -466,7 +466,7 @@ struct ExamQuestionPage: View {
                     }
                     Spacer()
                 }
-                Text(q.stem)
+                MathText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
                     .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -493,6 +493,7 @@ struct ExamQuestionPage: View {
                 }
             }
         }
+        .environment(\.calculationEnabled, store.allowsCalculation(eq.ref))
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
     }
 }
@@ -928,7 +929,7 @@ struct ExamItemDetailView: View {
                             Spacer()
                             Text("用时 \(Int(item.seconds)) 秒").font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(q.stem).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        MathText(q.stem, size: 19).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(orderedOptions(q).enumerated()), id: \.offset) { i, o in
                             OptionRow(option: QOption(key: q.type == .judge ? o.key : letter(i), text: o.text),
                                       state: state(o.key, q), isJudge: q.type == .judge) {}
@@ -940,7 +941,7 @@ struct ExamItemDetailView: View {
                         if let e = q.explanation, !e.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
                                 Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
-                                Text(e).textSelection(.enabled)
+                                MathText(e).textSelection(.enabled)
                             }
                             .padding(16)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -953,6 +954,7 @@ struct ExamItemDetailView: View {
                         .tint(Theme.violet)
                     }
                     .padding()
+                    .environment(\.calculationEnabled, store.allowsCalculation(ref))
                     .sheet(isPresented: $showAI) {
                         AIExplainView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected, logID: item.logID)
                     }

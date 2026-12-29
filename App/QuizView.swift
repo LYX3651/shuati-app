@@ -133,11 +133,13 @@ struct QuizView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .glassCapsule()
 
-                CircleGlassButton(icon: "pencil.tip", color: session.mathMode ? Theme.accent : .primary) {
-                    Feedback.select()
-                    session.mathMode.toggle()
+                if session.allowsCalculation {
+                    CircleGlassButton(icon: "pencil.tip", color: session.mathMode ? Theme.accent : .primary) {
+                        Feedback.select()
+                        session.mathMode.toggle()
+                    }
+                    .accessibilityLabel(session.mathMode ? "收起演算" : "数学演算")
                 }
-                .accessibilityLabel(session.mathMode ? "收起演算" : "数学演算")
 
                 CircleGlassButton(icon: "square.grid.3x3.fill") {
                     Feedback.tap()
@@ -453,6 +455,7 @@ struct QuestionPage: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .environment(\.calculationEnabled, session.allowsCalculation(at: index))
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: reveal)
     }
 }

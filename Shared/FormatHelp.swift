@@ -11,6 +11,11 @@ enum FormatHelp {
     - bank.json：题库文件（必需）
     - images/：题目图片（可选），在题目中用 "image": "images/1.png" 引用
 
+    ## 需要演算的题库
+    - 在题库最外层、与 questions 同级写 "requiresCalculation": true，才可在支持演算的客户端使用手写草稿与公式键盘。
+    - 普通题库写 false 或省略。请勿加引号包住 true、用数字 1 替代或放进单题。旧题库默认关闭。
+    - 更新已有题库时，保留题库和题目的 id，修改声明后重新导入即可。
+
     ## 支持的题型
     - single：单选题
     - multiple：多选题
@@ -27,6 +32,7 @@ enum FormatHelp {
       "id": "my-bank",
       "title": "题库名称",
       "subtitle": "副标题（可选）",
+      "requiresCalculation": false,
       "questions": [
         {
           "id": "1",

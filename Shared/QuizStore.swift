@@ -46,6 +46,12 @@ final class QuizStore: ObservableObject {
         documentsURL.appendingPathComponent("userdata.json")
     }
 
+    #if DEBUG
+    init(fixtureBanks: [QuestionBank]) {
+        setBanks(fixtureBanks)
+    }
+    #endif
+
     private init() {
         BackupCodec.recoverIfNeeded(banksURL: banksURL)
         try? fm.createDirectory(at: banksURL, withIntermediateDirectories: true)
@@ -204,6 +210,10 @@ final class QuizStore: ObservableObject {
     func bank(_ id: String) -> QuestionBank? {
         guard let i = bankIndex[id], i < banks.count else { return nil }
         return banks[i]
+    }
+
+    func allowsCalculation(_ ref: QRef) -> Bool {
+        bank(ref.bankId)?.requiresCalculation == true
     }
 
     func question(_ ref: QRef) -> Question? {

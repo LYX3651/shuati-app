@@ -221,6 +221,22 @@ class BackupTest {
     }
 
     @Test
+    fun calculationRequiresExplicitBankBoolean() {
+        val questions = """[{"stem":"1+2=____","answer":"3","requiresCalculation":true}]"""
+        fun parse(value: String) = BankParser.parse(
+            """{"title":"数学","questions":$questions,"requiresCalculation":$value}""", "t")
+        assertFalse(BankParser.parse(questions, "数学").requiresCalculation)
+        assertFalse(BankParser.parse("""{"questions":$questions}""", "数学").requiresCalculation)
+        for (value in listOf("false", "null", "1", "\"true\"")) assertFalse(parse(value).requiresCalculation)
+        val bank = parse("true")
+        assertTrue(bank.requiresCalculation)
+        val json = kotlinx.serialization.json.Json
+        val text = json.encodeToString(QuestionBank.serializer(), bank)
+        assertTrue(json.decodeFromString(QuestionBank.serializer(), text).requiresCalculation)
+        assertTrue(BankParser.parse(text, "t").requiresCalculation)
+    }
+
+    @Test
     fun parseTypes() {
         fun q(json: String) = BankParser.parse("""{"title":"t","questions":[$json]}""", "t").questions.single()
         q("""{"type":"fill","stem":"甲____乙____","answer":["乙","甲"]}""").let {

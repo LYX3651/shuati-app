@@ -33,11 +33,13 @@ struct LiteQuizView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 15) {
-                        Button(action: { Feedback.select(); session.mathMode.toggle() }) {
-                            Image(systemName: "pencil.tip")
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(LiteColor.accent.opacity(session.mathMode ? 0.16 : 0)))
-                        }.accessibilityLabel(Text(session.mathMode ? "收起演算" : "数学演算"))
+                        if session.allowsCalculation {
+                            Button(action: { Feedback.select(); session.mathMode.toggle() }) {
+                                Image(systemName: "pencil.tip")
+                                    .frame(width: 32, height: 32)
+                                    .background(Circle().fill(LiteColor.accent.opacity(session.mathMode ? 0.16 : 0)))
+                            }.accessibilityLabel(Text(session.mathMode ? "收起演算" : "数学演算"))
+                        }
                         Button(action: { showSheet = true }) {
                             Image(systemName: "square.grid.2x2")
                         }
@@ -300,6 +302,7 @@ struct LiteQuestionContent: View {
                 TransferPractice(ref: ref, logID: session.clock.logID(session.index)).id(ref.key)
             }
         }
+        .environment(\.calculationEnabled, session.allowsCalculation)
     }
 }
 

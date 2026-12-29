@@ -199,6 +199,7 @@ struct LiteDetailView: View {
                     }
                     .padding()
                 }
+                .environment(\.calculationEnabled, store.allowsCalculation(ref))
                 .sheet(isPresented: $showAI) {
                     LiteAIView(question: q, ref: ref, userAnswer: mine.isEmpty ? nil : mine)
                         .environmentObject(SettingsStore.shared)
@@ -366,6 +367,18 @@ struct LiteAIView: View {
 
 // MARK: - 设置
 
+private struct LiteFormatHelp: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                RichText(text: FormatHelp.text)
+                Text(verbatim: FormatHelp.example).font(.system(.footnote, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+            }.padding()
+        }.navigationTitle("题库格式说明")
+    }
+}
+
 struct LiteSettingsView: View {
     @EnvironmentObject private var store: QuizStore
     @EnvironmentObject private var settings: SettingsStore
@@ -418,6 +431,7 @@ struct LiteSettingsView: View {
                         ids.forEach { store.deleteBank($0) }
                     }
                     Button("导入题库（.zip / .json）") { FilePicker.pick() }
+                    NavigationLink("题库格式说明", destination: LiteFormatHelp())
                 }
 
                 Section(header: Text("全局备份"), footer: Text("包含全部题库、做题记录、错题、收藏、考试记录、AI 讲解和所有设置。iOS 版、iOS 兼容版、安卓版的备份可以互相导入。\n如果在这里选不了文件，可以在「文件」App 里长按备份，点「分享」，再选择刷题 App。\n配置了 AI 或搜索 Key 时，导出需设置密码。仅设置加密，题库和记录仍可读取。")) {

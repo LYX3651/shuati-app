@@ -439,6 +439,7 @@ struct QuestionDetailView: View {
                     .padding()
                     .padding(.bottom, 30)
                 }
+                .environment(\.calculationEnabled, store.allowsCalculation(ref))
                 .sheet(isPresented: $showAI) {
                     AIExplainView(question: q, ref: ref, userAnswer: mineAnswer)
                 }

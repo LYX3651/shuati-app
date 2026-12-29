@@ -21,6 +21,7 @@ object BankParser {
         var subtitle: String? = null
         var id: String? = null
         var importedAt = 0L
+        var requiresCalculation = false
         var raw: JSONArray? = null
 
         when (root) {
@@ -29,6 +30,7 @@ object BankParser {
                 subtitle = str(root, "subtitle", "description", "desc", "说明")
                 id = str(root, "id", "bankId", "bank_id")
                 importedAt = root.optLong("importedAt", 0L)
+                requiresCalculation = root.opt("requiresCalculation") as? Boolean ?: false
                 for (k in listOf("questions", "items", "data", "list", "题目")) {
                     val a = root.optJSONArray(k)
                     if (a != null) { raw = a; break }
@@ -50,7 +52,7 @@ object BankParser {
         }
         if (list.isEmpty()) throw ParseException("题库中没有可识别的题目")
         val bankId = sanitize(id ?: title).ifBlank { "bank-" + System.currentTimeMillis() }
-        return QuestionBank(bankId, title, subtitle, importedAt, list)
+        return QuestionBank(bankId, title, subtitle, importedAt, list, requiresCalculation)
     }
 
     fun sanitize(s: String): String =

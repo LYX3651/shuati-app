@@ -56,7 +56,8 @@ struct MathLayout<Content: View>: View {
                     .frame(width: side ? left : w, height: side ? h : top)
                 }
                 NotebookView(ref: session.currentRef, question: session.teacherQuestion,
-                             revealed: session.revealCurrent, expanded: $expanded, standalone: false)
+                             revealed: session.revealCurrent, expanded: $expanded, standalone: false,
+                             logID: session.clock.logID(session.index))
                     .id(session.currentRef.key)
                     .frame(width: max(0, w - left), height: max(0, h - top))
                     .offset(x: left, y: top)
@@ -75,6 +76,9 @@ private struct NotebookView: View {
     let revealed: Bool
     @Binding var expanded: Bool
     let standalone: Bool
+    let logID: String?
+    @State private var draftLogID = UUID().uuidString
+    @State private var selecting = false
     @EnvironmentObject private var store: QuizStore
     @Environment(\.scenePhase) private var phase
     @StateObject private var book: MathNotebook
@@ -82,7 +86,8 @@ private struct NotebookView: View {
     @State private var confirmClear = false
     @State private var export: MathExport?
 
-    init(ref: QRef, question: Question, revealed: Bool, expanded: Binding<Bool>, standalone: Bool) {
+    init(ref: QRef, question: Question, revealed: Bool, expanded: Binding<Bool>, standalone: Bool, logID: String? = nil) {
+        self.logID = logID
         self.ref = ref
         self.question = question
         self.revealed = revealed
@@ -94,17 +99,24 @@ private struct NotebookView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 3) {
-                mode("手写", "pencil.tip", false)
-                mode("公式", "function", true)
-                Spacer(minLength: 2)
-                if !formulaMode {
-                    tool("arrow.uturn.backward", "撤销") { book.canvas.undoManager?.undo() }
-                    tool("arrow.uturn.forward", "重做") { book.canvas.undoManager?.redo() }
-                }
-                options
-                if !standalone {
-                    tool(expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                         expanded ? "显示题目" : "展开演算") { expanded.toggle() }
+                if selecting {
+                    Label("魔法圈画", systemImage: "wand.and.stars")
+                        .font(.headline).foregroundColor(.accentColor).padding(.leading, 9)
+                    Spacer()
+                    Button("取消") { selecting = false }.padding(.horizontal, 10).frame(height: 44)
+                } else {
+                    mode("手写", "pencil.tip", false)
+                    mode("公式", "function", true)
+                    Spacer(minLength: 2)
+                    if !formulaMode {
+                        tool("arrow.uturn.backward", "撤销") { book.canvas.undoManager?.undo() }
+                        tool("arrow.uturn.forward", "重做") { book.canvas.undoManager?.redo() }
+                    }
+                    options
+                    if !standalone {
+                        tool(expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                             expanded ? "显示题目" : "展开演算") { expanded.toggle() }
+                    }
                 }
             }
             .padding(.horizontal, 7).frame(height: 48)
@@ -114,7 +126,15 @@ private struct NotebookView: View {
             } else {
                 ZStack(alignment: .bottom) {
                     MathCanvas(book: book).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    penBar.padding(.bottom, 10)
+                        .allowsHitTesting(!selecting)
+                    if selecting {
+                        MagicLasso(book: book, isActive: $selecting, formulaMode: $formulaMode) {
+                            store.recordAI("ask", ref: ref, logID: logID ?? draftLogID)
+                        }
+                    } else {
+                        MagicPins(book: book)
+                        penBar.padding(.bottom, 10)
+                    }
                 }.clipped()
             }
             if let text = book.message {
@@ -128,10 +148,18 @@ private struct NotebookView: View {
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.55)))
         .shadow(color: Color(red: 0.18, green: 0.20, blue: 0.43).opacity(0.09), radius: 12, y: 5)
         .padding(.horizontal, 10).padding(.vertical, 8)
+        #if DEBUG
+        .onAppear {
+            if Demo.name?.hasPrefix("magic") == true {
+                book.canvas.drawing = Demo.magicDrawing
+                selecting = true
+            }
+        }
+        #endif
         .onChange(of: phase) { if $0 != .active { book.flush() } }
         .onDisappear { book.flush() }
         .alert(isPresented: $confirmClear) {
-            Alert(title: Text("清除本题演算？"), message: Text("手写、公式和历史版本将一并删除。"),
+            Alert(title: Text("清除本题演算？"), message: Text("手写、圈画笔记、公式和历史版本将一并删除。"),
                   primaryButton: .destructive(Text("清除")) { book.clear() }, secondaryButton: .cancel())
         }
         .sheet(item: $export) { item in
@@ -167,7 +195,7 @@ private struct NotebookView: View {
                     Circle().fill(ink).frame(width: 21, height: 21)
                         .padding(3)
                         .overlay(Circle().stroke(!book.erasing && book.colorIndex == i ? ink : Color.clear, lineWidth: 2))
-                        .frame(width: 40, height: 44).contentShape(Rectangle())
+                        .frame(width: 36, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(Text(["墨黑", "靛蓝", "朱红"][i] + "画笔"))
             }
             Divider().frame(height: 20).padding(.horizontal, 4)
@@ -182,7 +210,13 @@ private struct NotebookView: View {
             tool("pencil.slash", "橡皮擦") { book.erasing.toggle() }
                 .foregroundColor(book.erasing ? .accentColor : .primary)
                 .background(Circle().fill(Color.accentColor.opacity(book.erasing ? 0.14 : 0)))
+            tool("wand.and.stars", "魔法圈画") { selecting = true }
+                .foregroundColor(.white)
+                .background(Circle().fill(LinearGradient(gradient: Gradient(colors: [.accentColor, .purple]),
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 35, height: 35))
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, 8).padding(.vertical, 2)
         .background(Capsule().fill(Color(UIColor.systemBackground).opacity(0.96)))
         .overlay(Capsule().stroke(Color.gray.opacity(0.16)))
@@ -228,17 +262,18 @@ private struct NotebookView: View {
         let image = store.imageURL(for: question, bankId: ref.bankId).flatMap { ImageCache.image(at: $0) }
         do {
             export = try MathExport.make(question: question, image: image, revealed: revealed,
-                                         formula: book.formula, drawing: book.canvas.drawing)
+                                         formula: book.formula, drawing: book.canvas.drawing, pins: book.pins)
         } catch { book.message = "导出失败：\(error.localizedDescription)" }
     }
 }
 
 struct MathDraftLink: View {
+    @Environment(\.calculationEnabled) private var enabled
     let ref: QRef
     let question: Question
     @State private var show = false
     var body: some View {
-        if MathArchive(ref, stem: question.stem).exists {
+        if enabled && MathArchive(ref, stem: question.stem).exists {
             Button(action: { show = true }) {
                 Label("查看演算草稿", systemImage: "pencil.tip").padding(12)
             }
