@@ -27,6 +27,15 @@ final class MathDeskTests: XCTestCase {
             app.buttons["问 AI"].firstMatch.tap()
             XCTAssertTrue(app.buttons["发送圈内图片"].firstMatch.waitForExistence(timeout: 15))
             XCTAssertTrue(app.buttons["复制图片"].firstMatch.exists)
+            XCTAssertTrue(app.buttons["检测读图"].firstMatch.exists)
+            let preview = XCTAttachment(screenshot: app.screenshot())
+            preview.name = "Image input - " + bundle
+            preview.lifetime = .keepAlways
+            add(preview)
+            app.buttons["仅文字"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["仅发送文字"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["检测读图"].firstMatch.exists)
+            XCTAssertTrue(app.textViews["核对选区文字"].firstMatch.exists)
             app.terminate()
         }
     }

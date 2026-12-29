@@ -101,15 +101,64 @@ extension Demo {
         // The triangular path's bounding box touches the top-left stroke; its interior does not.
         let empty = [CGPoint.zero, CGPoint(x: 60, y: 0), CGPoint(x: 0, y: 50)]
         guard InkSelection.make(drawing: ink, points: empty, offset: .zero, zoom: 1) == nil else { return false }
-        let image = InkPrompt.solve.messages(png: png, text: "PRIVATE", question: "test")
-        let text = InkPrompt.read.messages(png: nil, text: "typed", question: "")
-        guard let parts = image.last?["content"] as? [[String: Any]], parts.count == 2,
-              let instruction = parts.first?["text"] as? String, !instruction.contains("PRIVATE"),
-              let item = parts.last?["image_url"] as? [String: String],
+        return (try? checkVisionRequests(png)) == true
+    }
+
+    /// Decode the final HTTP bodies (not just pre-serialization message dictionaries).
+    /// These checks never open a connection or use stored settings/credentials.
+    private static func checkVisionRequests(_ png: Data) throws -> Bool {
+        var provider = AIProvider(baseURL: "https://api.ikuncode.ai/v1/", model: "claude-opus-5-6", apiKey: "fixture")
+        func build(_ channel: InkChannel, probe: Bool = false) throws -> URLRequest {
+            try channel.request(provider: provider, png: png, prompt: .solve, question: "QUESTION",
+                                temperature: 0.4, effort: "medium", probe: probe)
+        }
+        func parts(_ request: URLRequest) throws -> [[String: Any]]? {
+            guard let body = request.httpBody,
+                  let json = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  json["model"] as? String == provider.model,
+                  let messages = json["messages"] as? [[String: Any]],
+                  messages.last?["role"] as? String == "user" else { return nil }
+            return messages.last?["content"] as? [[String: Any]]
+        }
+        let native = try build(.messages)
+        guard InkChannel.preferred(for: provider) == .messages, native.httpMethod == "POST",
+              native.url?.absoluteString == "https://api.ikuncode.ai/v1/messages",
+              native.value(forHTTPHeaderField: "x-api-key") == "fixture",
+              native.value(forHTTPHeaderField: "anthropic-version") != nil,
+              let blocks = try parts(native), blocks.count == 2,
+              blocks.first?["type"] as? String == "image",
+              let source = blocks.first?["source"] as? [String: String],
+              source["type"] == "base64", source["media_type"] == "image/png",
+              let encoded = source["data"], Data(base64Encoded: encoded) == png,
+              let instruction = blocks.last?["text"] as? String, instruction.contains("QUESTION"),
+              let test = try parts(build(.messages, probe: true))?.last?["text"] as? String,
+              !test.contains("QUESTION") else { return false }
+
+        provider.baseURL = "https://example.org/proxy/v1"
+        let chat = try build(.chat)
+        let text = InkPrompt.read.messages(text: "typed", question: "")
+        guard InkChannel.preferred(for: provider) == .chat,
+              chat.url?.absoluteString == "https://example.org/proxy/v1/chat/completions",
+              let openAI = try parts(chat), openAI.count == 2,
+              let item = openAI.last?["image_url"] as? [String: String],
               item["url"] == "data:image/png;base64," + png.base64EncodedString(),
               let plain = text.last?["content"] as? String, plain.contains("typed"),
               !plain.contains("image_url") else { return false }
-        return true
+        provider.baseURL += "/chat/completions"
+        guard try build(.messages).url?.path == "/proxy/v1/messages" else { return false }
+        provider.baseURL = "https://api.ikuncode.ai/v1"
+        provider.model = "another-model"
+        guard InkChannel.preferred(for: provider) == .chat else { return false }
+        let delta = InkChannel.visibleText(["type": "content_block_delta",
+                                           "delta": ["type": "text_delta", "text": "19"]])
+        let full = InkChannel.visibleText(["content": [["type": "thinking", "thinking": "hidden"],
+                                                       ["type": "text", "text": "19"]]])
+        let thought = InkChannel.visibleText(["type": "content_block_delta",
+                                             "delta": ["type": "thinking_delta", "thinking": "hidden"]])
+        return delta == "19" && full == "19" && thought == nil &&
+            InkChannel.reportsMissingImage("我没有收到需要辨认的学习材料，这条消息里没有图片。") &&
+            InkChannel.reportsMissingImage("NO_IMAGE") &&
+            !InkChannel.reportsMissingImage("图片里的算式是 12+7，结果为 19。")
     }
 
     @MainActor static func checkMath() -> Bool {

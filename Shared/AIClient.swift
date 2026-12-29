@@ -76,6 +76,7 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
     private var raw = Data()
     private var statusCode = 200
     private var receivedDelta = false
+    private var imageRequest = false
     private var finished = false
 
     private let onDelta: (String) -> Void
@@ -111,6 +112,15 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
     func start(apiMessages: [[String: Any]], tools: [[String: Any]]?, provider: AIProvider?, temperature: Double, maxTokens: Int? = nil, effort: String = "") {
         guard let provider, provider.configured else { finish(AIError.notConfigured); return }
         guard let url = AIStreamTask.endpoint(from: provider.baseURL) else { finish(AIError.badURL); return }
+        do {
+            start(request: try Self.chatRequest(url: url, apiMessages: apiMessages, tools: tools,
+                                                provider: provider, temperature: temperature,
+                                                maxTokens: maxTokens, effort: effort))
+        } catch { finish(error) }
+    }
+
+    static func chatRequest(url: URL, apiMessages: [[String: Any]], tools: [[String: Any]]?,
+                            provider: AIProvider, temperature: Double, maxTokens: Int?, effort: String) throws -> URLRequest {
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -140,9 +150,13 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
             body["tools"] = t
             body["tool_choice"] = "auto"
         }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        req.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.withoutEscapingSlashes])
+        return req
+    }
 
-        let config = URLSessionConfiguration.default
+    func start(request req: URLRequest, image: Bool = false) {
+        imageRequest = image
+        let config = image ? URLSessionConfiguration.ephemeral : URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 120
         config.timeoutIntervalForResource = 300
         let s = URLSession(configuration: config, delegate: self, delegateQueue: nil)
@@ -160,6 +174,13 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
     }
 
     // MARK: - URLSessionDataDelegate
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        // Never forward the selection or native x-api-key to a redirected endpoint.
+        completionHandler(imageRequest ? nil : request)
+    }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
@@ -202,6 +223,8 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
                     if let r = msg["reasoning_content"] as? String, !r.isEmpty { emitReasoning(r) }
                     if let calls = msg["tool_calls"] as? [[String: Any]] { collectToolCalls(calls) }
                     if let content = msg["content"] as? String, !content.isEmpty { emit(content) }
+                } else if imageRequest, let answer = InkChannel.visibleText(obj), !answer.isEmpty {
+                    emit(answer)
                 } else if obj["error"] != nil {
                     finish(AIError.http(statusCode, AIStreamTask.errorMessage(from: raw)))
                     return
@@ -219,6 +242,13 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate {
         if payload == "[DONE]" || payload.isEmpty { return }
         guard let data = payload.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if imageRequest {
+            if obj["type"] as? String == "error" || obj["error"] != nil {
+                finish(AIError.http(statusCode, AIStreamTask.errorMessage(from: data)))
+                return
+            }
+            if let answer = InkChannel.visibleText(obj), !answer.isEmpty { emit(answer); return }
+        }
         if let choices = obj["choices"] as? [[String: Any]], let first = choices.first {
             let delta = (first["delta"] as? [String: Any]) ?? (first["message"] as? [String: Any]) ?? [:]
             if let r = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String), !r.isEmpty {

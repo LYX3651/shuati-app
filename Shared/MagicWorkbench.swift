@@ -13,6 +13,8 @@ struct MagicWorkbench: View {
     @State private var providerID = SettingsStore.shared.providers.activeID
     @State private var prompt = InkPrompt.solve
     @State private var asImage = true
+    @State private var channelOverride: InkChannel?
+    @State private var confirmTest = false
     @State private var question = ""
     @State private var attempted = false
     @State private var copied = false
@@ -20,6 +22,7 @@ struct MagicWorkbench: View {
     private var typed: String { op.text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var query: String { question.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var provider: AIProvider? { settings.providers.items.first { $0.id == providerID } }
+    private var channel: InkChannel { channelOverride ?? InkChannel.preferred(for: provider) }
     private var needsOCR: Bool { mode != .ask || !asImage }
 
     var body: some View {
@@ -50,7 +53,21 @@ struct MagicWorkbench: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear { recognizeIfNeeded() }
         .onChange(of: mode) { _ in recognizeIfNeeded() }
-        .onChange(of: asImage) { _ in recognizeIfNeeded() }
+        .onChange(of: asImage) { _ in
+            op.resetDiagnostics()
+            recognizeIfNeeded()
+        }
+        .onChange(of: providerID) { _ in
+            channelOverride = nil
+            op.resetDiagnostics()
+        }
+        .alert(isPresented: $confirmTest) {
+            Alert(title: Text("检测模型能否读图？"),
+                  message: Text("仅向当前模型发送一张随机数字测试图，不含笔迹和问题。会消耗少量 Token。"),
+                  primaryButton: .default(Text("开始检测")) {
+                      if let p = provider { op.testImage(provider: p, channel: channel, settings: settings) }
+                  }, secondaryButton: .cancel(Text("取消")))
+        }
         .onDisappear { op.stop() }
     }
 
@@ -126,6 +143,36 @@ struct MagicWorkbench: View {
         }
     }
 
+    private var imageTools: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Menu {
+                    ForEach(InkChannel.allCases, id: \.self) { choice in
+                        Button(choice.rawValue) {
+                            channelOverride = choice
+                            op.resetDiagnostics()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "photo")
+                        Text(channel.rawValue)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                }.accessibilityLabel("图片接口")
+                Spacer()
+                Button("检测读图") { confirmTest = true }
+                    .disabled(provider?.configured != true)
+            }
+            .font(.subheadline).frame(minHeight: 32)
+            if let notice = op.testNotice {
+                Text(notice).font(.footnote)
+                    .foregroundColor(op.needsRecovery ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var options: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !settings.providers.items.isEmpty {
@@ -150,6 +197,7 @@ struct MagicWorkbench: View {
                 Text("圈内图片").tag(true)
                 Text("仅文字").tag(false)
             }.pickerStyle(SegmentedPickerStyle())
+            if asImage { imageTools }
             Menu {
                 ForEach(InkPrompt.allCases, id: \.self) { choice in
                     Button(choice.rawValue) { prompt = choice }
@@ -172,7 +220,7 @@ struct MagicWorkbench: View {
         if op.receiving {
             HStack {
                 ProgressView()
-                Text("AI 正在回答…")
+                Text(op.testing ? "正在检测读图…" : "AI 正在回答…")
                 Spacer()
                 Button("停止") { op.stop() }
             }
@@ -189,6 +237,11 @@ struct MagicWorkbench: View {
         }
         if let failure = op.failure {
             Text(failure).foregroundColor(.red).font(.subheadline)
+        }
+        if op.needsRecovery && asImage && !op.receiving {
+            Button(action: { asImage = false }) {
+                Label("转为文字，核对后发送", systemImage: "doc.text")
+            }
         }
         if !op.response.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -212,7 +265,8 @@ struct MagicWorkbench: View {
 
     private func send() {
         guard canSend, let p = provider else { return }
-        op.send(provider: p, prompt: prompt, question: query, image: asImage ? image : nil, settings: settings)
+        op.send(provider: p, prompt: prompt, question: query, image: asImage ? image : nil,
+                channel: channel, settings: settings)
         if op.receiving { didSend() }
     }
 
