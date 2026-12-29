@@ -113,12 +113,16 @@ struct FormulaPad: View {
                         if native { field.becomeFirstResponder() } else { field.resignFirstResponder() }
                     }
                 }.font(.subheadline)
-                if formula.isEmpty {
-                    Text("选一个模板，填入方框即可预览").foregroundColor(.secondary)
-                        .font(.subheadline).frame(maxWidth: .infinity, minHeight: 48)
-                } else {
-                    RichText(text: MathKeys.preview(formula), fontSize: 19).frame(minHeight: 48)
-                }
+                // WebKit reports formula height asynchronously. A fraction or a matrix
+                // must never move a key while the user is tapping it.
+                ScrollView {
+                    if formula.isEmpty {
+                        Text("选一个模板，填入方框即可预览").foregroundColor(.secondary)
+                            .font(.subheadline).frame(maxWidth: .infinity, minHeight: 90)
+                    } else {
+                        RichText(text: MathKeys.preview(formula), fontSize: 19).frame(minHeight: 90)
+                    }
+                }.frame(height: 90)
                 FormulaSource(source: $formula, field: field, native: native)
                     .frame(height: 66).padding(.horizontal, 6)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.tertiarySystemFill)))

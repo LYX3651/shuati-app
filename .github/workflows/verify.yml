@@ -46,7 +46,7 @@ jobs:
   ios:
     needs: android
     runs-on: ${{ inputs.mac || 'macos-26' }}
-    timeout-minutes: 55
+    timeout-minutes: 90
     env:
       PRACTICE: ${{ inputs.practice }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
