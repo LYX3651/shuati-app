@@ -34,6 +34,7 @@ struct RichTextWebView: UIViewRepresentable {
     let fontSize: CGFloat
     let dark: Bool
     @Binding var height: CGFloat
+    var literal = false
 
     static let pageURL: URL? = Bundle.main.url(forResource: "render", withExtension: "html", subdirectory: "web")
 
@@ -85,7 +86,7 @@ struct RichTextWebView: UIViewRepresentable {
         init(_ parent: RichTextWebView) { self.parent = parent }
 
         func update(text: String, streaming: Bool, fontSize: CGFloat, dark: Bool) {
-            let opts = "{\"dark\":\(dark),\"fontSize\":\(Int(fontSize)),\"streaming\":\(streaming)}"
+            let opts = "{\"dark\":\(dark),\"fontSize\":\(Int(fontSize)),\"streaming\":\(streaming),\"literal\":\(parent.literal)}"
             if let l = lastSent, l.text == text, l.opts == opts { return }
             pending = (text, opts)
             guard ready else { return }

@@ -161,7 +161,61 @@ extension Demo {
             !InkChannel.reportsMissingImage("图片里的算式是 12+7，结果为 19。")
     }
 
+    static var layoutBank: QuestionBank {
+        let questions = [
+            Question(id: "one", type: .fill, stem: "若 f(x)=x²+2x+1，则 f(2)=____。", options: [],
+                     answer: ["9"], explanation: "保留原有解析 3^2", chapter: nil, image: nil),
+            Question(id: "two", type: .single, stem: "下列哪个数最小？",
+                     options: [QOption(key: "A", text: "1/2"), QOption(key: "B", text: "1/3")],
+                     answer: ["B"], explanation: nil, chapter: nil, image: nil),
+            Question(id: "three", type: .fill, stem: "计算 √(a²+b²) 的值。", options: [],
+                     answer: ["5"], explanation: nil, chapter: nil, image: nil)
+        ]
+        return QuestionBank(id: "debug-layout", title: "代数与函数", subtitle: nil, importedAt: nil,
+                            questions: questions, requiresCalculation: true)
+    }
+
+    static func layoutScreen(_ name: String) -> some View {
+        let bank = layoutBank
+        return GeometryReader { geo in
+            let w = Int(name.dropFirst(7)).map { CGFloat($0) } ?? geo.size.width
+            let h = name == "typeset" ? geo.size.height : (w < 400 ? 820 : 980)
+            NavigationView { FormulaOrganizerView(bank: bank) }
+                .navigationViewStyle(StackNavigationViewStyle())
+                .environmentObject(QuizStore(fixtureBanks: [bank]))
+                .frame(width: w, height: h)
+                .scaleEffect(min(geo.size.width / w, geo.size.height / h))
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+    }
+
+    static func checkLayouts() throws -> Bool {
+        var bank = layoutBank
+        let before = bank.questions
+        let plan = try FormulaPlan.scan(bank, existing: [:])
+        guard let batch = plan.batches.first, !batch.contains(where: { $0.raw.contains("3^2") }),
+              let half = plan.ids["1/2"], plan.ids["f(x)=x²+2x+1"] != nil else { return false }
+        for invalid in [#"{"stack":[999999],"line":[]}"#, #"{"stack":[1],"line":[1]}"#,
+                        #"{"stack":[],"line":[],"explanation":"changed"}"#, "解答如下"] {
+            guard (try? FormulaPlan.parse(invalid, for: batch)) == nil else { return false }
+        }
+        let choice = try FormulaPlan.parse("{\"stack\":[\(half)],\"line\":[]}", for: batch)
+        let previews = plan.previews(choice)
+        guard previews.count == 1, previews[0].formatted == "\\(\\frac{1}{2}\\)" else { return false }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = FormulaLibrary(folder: root)
+        try local.apply(["1/2": previews[0].formatted], to: bank.id)
+        let reload = FormulaLibrary(folder: root)
+        guard reload.layouts(bank.id)["1/2"] == previews[0].formatted, reload.layouts("other").isEmpty,
+              bank.questions == before else { return false }
+        try reload.reset(bank.id)
+        bank.requiresCalculation = false
+        return try FormulaPlan.scan(bank, existing: [:]).fields.isEmpty && reload.layouts(bank.id).isEmpty
+    }
+
     @MainActor static func checkMath() -> Bool {
+        guard (try? checkLayouts()) == true else { return false }
         guard checkMagic() else { return false }
         guard (try? checkCalculationBanks()) == true else { return false }
         let s = QuizSession.mathFixture()

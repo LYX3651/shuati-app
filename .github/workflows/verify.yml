@@ -34,6 +34,9 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with: { gradle-version: '8.11.1' }
+      - name: Check formula layout with bundled KaTeX
+        working-directory: .
+        run: node tools/tests/formula_layout.js
       - run: gradle testReleaseUnitTest --no-daemon
       - if: ${{ !inputs.practice }}
         run: gradle assembleRelease --no-daemon
@@ -138,7 +141,7 @@ jobs:
           for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
             NAME=${APP%%:*}; ID=${APP##*:}
             xcrun simctl install "$PAD" "build/Build/Products/Debug-iphonesimulator/$NAME.app"
-            for S in magic390 magic768 magic1440 math home; do
+            for S in typeset390 typeset768 typeset1440 magic768 math home; do
               SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$PAD" "$ID"
               PNG="math-shots/$NAME-$S.png"
               # Slow simulator startups can briefly show the blank launch screen.

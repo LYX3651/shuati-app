@@ -204,7 +204,7 @@ struct LiteQuestionContent: View {
                         Text("已错 \(w.wrongCount) 次").font(.caption).foregroundColor(LiteColor.wrong)
                     }
                 }
-                MathText(q.stem, size: 19)
+                FormulaFieldText(q.stem, size: 19)
                     .font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -302,7 +302,7 @@ struct LiteQuestionContent: View {
                 TransferPractice(ref: ref, logID: session.clock.logID(session.index)).id(ref.key)
             }
         }
-        .environment(\.calculationEnabled, session.allowsCalculation)
+        .mathBank(ref, enabled: session.allowsCalculation)
     }
 }
 
@@ -331,7 +331,7 @@ struct LiteOptionRow: View {
                     .foregroundColor(state == .normal ? .primary : .white)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(badge))
-                MathText(option.text).allowsHitTesting(false)
+                FormulaFieldText(option.text).allowsHitTesting(false)
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)

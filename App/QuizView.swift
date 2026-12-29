@@ -340,7 +340,7 @@ struct QuestionPage: View {
                             .foregroundStyle(Theme.wrong)
                     }
                 }
-                MathText(q.stem, size: 19)
+                FormulaFieldText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
                     .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -455,7 +455,7 @@ struct QuestionPage: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .environment(\.calculationEnabled, session.allowsCalculation(at: index))
+        .mathBank(ref, enabled: session.allowsCalculation(at: index))
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: reveal)
     }
 }
@@ -544,7 +544,7 @@ struct OptionRow: View {
                             .foregroundStyle(state == .selected ? .white : .primary)
                     }
                 }
-                MathText(option.text).allowsHitTesting(false)
+                FormulaFieldText(option.text).allowsHitTesting(false)
                     .font(.body.weight(state == .normal ? .regular : .semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)

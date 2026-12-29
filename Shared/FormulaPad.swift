@@ -5,10 +5,43 @@ private struct CalculationEnabledKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct FormulaBankKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 extension EnvironmentValues {
+    var formulaBank: String? {
+        get { self[FormulaBankKey.self] }
+        set { self[FormulaBankKey.self] = newValue }
+    }
     var calculationEnabled: Bool {
         get { self[CalculationEnabledKey.self] }
         set { self[CalculationEnabledKey.self] = newValue }
+    }
+}
+
+extension View {
+    func mathBank(_ ref: QRef, enabled: Bool) -> some View {
+        environment(\.calculationEnabled, enabled).environment(\.formulaBank, enabled ? ref.bankId : nil)
+    }
+}
+
+// Only question stems and options opt in. Explanations and grading data never
+// look up a formatting overlay, even if their text happens to match a stem.
+struct FormulaFieldText: View {
+    @Environment(\.formulaBank) private var bank
+    @ObservedObject private var library = FormulaLibrary.shared
+    let original: String
+    let size: CGFloat
+
+    init(_ original: String, size: CGFloat = 17) {
+        self.original = original
+        self.size = size
+    }
+
+    var body: some View {
+        let formatted = bank.flatMap { library.layouts($0)[original] }
+        MathText(formatted ?? original, size: size, literal: formatted != nil)
     }
 }
 
@@ -19,7 +52,9 @@ struct MathText: View {
     @State private var height: CGFloat = 1
     let source: String
     var size: CGFloat = 17
-    init(_ source: String, size: CGFloat = 17) {
+    var literal: Bool
+    init(_ source: String, size: CGFloat = 17, literal: Bool = false) {
+        self.literal = literal
         self.source = source
         self.size = size
     }
@@ -29,7 +64,7 @@ struct MathText: View {
             || source.filter({ $0 == "$" }).count >= 2) {
             ZStack(alignment: .topLeading) {
                 if height <= 1 { Text(verbatim: source) }
-                RichTextWebView(text: source, streaming: false, fontSize: size, dark: scheme == .dark, height: $height)
+                RichTextWebView(text: source, streaming: false, fontSize: size, dark: scheme == .dark, height: $height, literal: literal)
                     .frame(height: max(1, height)).opacity(height > 1 ? 1 : 0)
             }.frame(maxWidth: .infinity, alignment: .leading)
         } else {

@@ -42,6 +42,13 @@ class BankExamples(unittest.TestCase):
             with ZipFile(pack(str(source), str(Path(folder) / "math.zip"))) as archive:
                 self.assertEqual(json.loads(archive.read("bank.json")), bank)
 
+    def test_formula_cleanup_example(self):
+        bank = json.loads(EXAMPLE.with_name("formula_cleanup.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate(bank), [])
+        self.assertIs(bank["requiresCalculation"], True)
+        self.assertEqual(len(bank["questions"]), 6)
+        self.assertEqual(len({q["id"] for q in bank["questions"]}), 6)
+
     def test_readme_snippets_are_real_banks(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         snippets = re.findall(r"```json\n(.*?)\n```", readme, re.DOTALL)

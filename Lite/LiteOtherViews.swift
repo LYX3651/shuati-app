@@ -152,7 +152,7 @@ struct LiteDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(q.type.title).font(.caption).foregroundColor(.secondary)
-                        MathText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        FormulaFieldText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                             Image(uiImage: img).resizable().scaledToFit()
                         }
@@ -199,7 +199,7 @@ struct LiteDetailView: View {
                     }
                     .padding()
                 }
-                .environment(\.calculationEnabled, store.allowsCalculation(ref))
+                .mathBank(ref, enabled: store.allowsCalculation(ref))
                 .sheet(isPresented: $showAI) {
                     LiteAIView(question: q, ref: ref, userAnswer: mine.isEmpty ? nil : mine)
                         .environmentObject(SettingsStore.shared)

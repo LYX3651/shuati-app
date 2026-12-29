@@ -40,6 +40,26 @@ final class MathDeskTests: XCTestCase {
         }
     }
 
+    func testFormulaLayoutAndReset() {
+        continueAfterFailure = false
+        for bundle in ["com.shuati.app", "com.shuati.lite"] {
+            let app = XCUIApplication(bundleIdentifier: bundle)
+            app.launchEnvironment["SHUATI_DEMO"] = "typeset"
+            app.launch()
+            let apply = app.buttons["应用所选排版"].firstMatch
+            XCTAssertTrue(apply.waitForExistence(timeout: 25), bundle)
+            apply.tap()
+            let reset = app.buttons["全部恢复原样"].firstMatch
+            XCTAssertTrue(reset.waitForExistence(timeout: 20), bundle)
+            reset.tap()
+            let confirm = app.alerts.buttons["恢复原样"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 8), bundle)
+            confirm.tap()
+            XCTAssertTrue(apply.waitForExistence(timeout: 20), bundle)
+            app.terminate()
+        }
+    }
+
     func testTemplateAndReturnToDraft() {
         continueAfterFailure = false
         for bundle in ["com.shuati.app", "com.shuati.lite"] {

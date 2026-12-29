@@ -154,6 +154,7 @@ final class QuizStore: ObservableObject {
     func replaceAll(banks list: [QuestionBank], user u: UserData, exams e: [ExamRecord]) {
         QuizStore.sequenceOverrides = [:]
         let kept = Set(list.map(\.id))
+        for bank in banks { try? FormulaLibrary.shared.reset(bank.id) }
         for bank in banks where !kept.contains(bank.id) { PrepNotebook.remove(bank.id); MathArchive.remove(bank.id) }
         ImageCache.clear()
         user = u
@@ -517,6 +518,7 @@ final class QuizStore: ObservableObject {
 
     func deleteBank(_ id: String) {
         PrepNotebook.remove(id)
+        try? FormulaLibrary.shared.reset(id)
         MathArchive.remove(id)
         try? fm.removeItem(at: banksURL.appendingPathComponent(id, isDirectory: true))
         var u = user
@@ -620,6 +622,7 @@ final class QuizStore: ObservableObject {
                 self.isImporting = false
                 if !imported.isEmpty {
                     let ids = Set(imported.map { $0.id })
+                    for id in ids { try? FormulaLibrary.shared.reset(id) }
                     var list = self.banks.filter { !ids.contains($0.id) }
                     list.insert(contentsOf: imported, at: 0)
                     self.setBanks(list)

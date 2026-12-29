@@ -84,6 +84,19 @@ struct BankDetailView: View {
                 }
                 .appearAnimation(delay: 0.1)
 
+                if bank.requiresCalculation == true {
+                    NavigationLink(destination: FormulaOrganizerView(bank: bank)) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkles").font(.headline).foregroundColor(.white)
+                                .frame(width: 36, height: 36)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.violet))
+                            Text("AI 整理公式").font(.headline)
+                            Spacer()
+                            Text("只排版，不改题").font(.caption).foregroundColor(.secondary)
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundColor(.secondary)
+                        }.padding(.vertical, 12).padding(.horizontal, 16).logSurface(22).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
                 MemoryLink(bankID: bank.id)
                 PrepLink(bankID: bank.id)
 

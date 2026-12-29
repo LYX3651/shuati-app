@@ -5,7 +5,7 @@
 
   var root = document.getElementById('root');
   var lastHeight = -1;
-  var lastText = null;
+  var lastText = null, lastLiteral = false;
   var codeStore = [];
 
   // ---------- 与原生通信 ----------
@@ -129,12 +129,15 @@
     mangle: false
   });
 
-  function render(text) {
+  function render(text, literal) {
     codeStore = [];
     var ex = extract(text || '');
-    var html = marked.parse(ex.text);
+    // For typeset bank fields, preserve prose, line breaks and fill-in blanks
+    // verbatim. Never interpret the original text as Markdown or HTML.
+    var html = literal ? '<span style="white-space: pre-wrap">' + escapeHtml(ex.text) + '</span>' : marked.parse(ex.text);
     html = html.replace(/QZMATH([DI])(\d+)QZ/g, function (m, kind, i) {
       var x = ex.maths[+i];
+      if (!x) return m;
       return kind === 'D' ? '<span class="math-block">' + renderMath(x.tex, true) + '</span>' : renderMath(x.tex, false);
     });
     return html;
@@ -147,9 +150,10 @@
     if (opts.dark) cls.add('dark'); else cls.remove('dark');
     if (opts.fontSize) document.documentElement.style.fontSize = opts.fontSize + 'px';
     if (opts.compact) cls.add('compact'); else cls.remove('compact');
-    if (text !== lastText) {
+    if (text !== lastText || lastLiteral !== !!opts.literal) {
+      lastLiteral = !!opts.literal;
       lastText = text;
-      root.innerHTML = render(text);
+      root.innerHTML = render(text, lastLiteral);
     }
     if (opts.streaming) root.classList.add('streaming'); else root.classList.remove('streaming');
     reportHeight();

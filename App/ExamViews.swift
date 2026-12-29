@@ -466,7 +466,7 @@ struct ExamQuestionPage: View {
                     }
                     Spacer()
                 }
-                MathText(q.stem, size: 19)
+                FormulaFieldText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
                     .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -493,7 +493,7 @@ struct ExamQuestionPage: View {
                 }
             }
         }
-        .environment(\.calculationEnabled, store.allowsCalculation(eq.ref))
+        .mathBank(eq.ref, enabled: store.allowsCalculation(eq.ref))
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
     }
 }
@@ -929,7 +929,7 @@ struct ExamItemDetailView: View {
                             Spacer()
                             Text("用时 \(Int(item.seconds)) 秒").font(.caption).foregroundStyle(.secondary)
                         }
-                        MathText(q.stem, size: 19).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        FormulaFieldText(q.stem, size: 19).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(orderedOptions(q).enumerated()), id: \.offset) { i, o in
                             OptionRow(option: QOption(key: q.type == .judge ? o.key : letter(i), text: o.text),
                                       state: state(o.key, q), isJudge: q.type == .judge) {}
@@ -954,7 +954,7 @@ struct ExamItemDetailView: View {
                         .tint(Theme.violet)
                     }
                     .padding()
-                    .environment(\.calculationEnabled, store.allowsCalculation(ref))
+                    .mathBank(ref, enabled: store.allowsCalculation(ref))
                     .sheet(isPresented: $showAI) {
                         AIExplainView(question: q, ref: ref, userAnswer: item.selected.isEmpty ? nil : item.selected, logID: item.logID)
                     }

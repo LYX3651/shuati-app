@@ -349,7 +349,7 @@ struct QuestionDetailView: View {
                                 if let c = q.chapter { Text(c).font(.caption).foregroundStyle(.secondary) }
                                 Spacer()
                             }
-                            MathText(q.stem, size: 19)
+                            FormulaFieldText(q.stem, size: 19)
                                 .font(.title3.weight(.semibold))
                                 .lineSpacing(5)
                                 .textSelection(.enabled)
@@ -439,7 +439,7 @@ struct QuestionDetailView: View {
                     .padding()
                     .padding(.bottom, 30)
                 }
-                .environment(\.calculationEnabled, store.allowsCalculation(ref))
+                .mathBank(ref, enabled: store.allowsCalculation(ref))
                 .sheet(isPresented: $showAI) {
                     AIExplainView(question: q, ref: ref, userAnswer: mineAnswer)
                 }

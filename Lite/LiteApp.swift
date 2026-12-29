@@ -332,6 +332,9 @@ struct LiteBankView: View {
                             start(.sequential)
                         }
                         if bank.requiresCalculation == true {
+                            NavigationLink(destination: FormulaOrganizerView(bank: bank)) {
+                                Label("AI 整理公式", systemImage: "sparkles")
+                            }
                             modeButton("数学演算", icon: "pencil.tip", detail: "手写草稿与公式") {
                                 start(.sequential, math: true)
                             }
