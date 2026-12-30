@@ -8,7 +8,7 @@ final class MathDeskTests: XCTestCase {
             app.launchEnvironment["SHUATI_DEMO"] = "fill"
             app.launch()
             XCTAssertTrue(app.buttons["查看答案"].firstMatch.waitForExistence(timeout: 15), bundle)
-            for label in ["数学演算", "收起演算", "展开演算", "公式", "魔法圈画"] {
+            for label in ["数学演算", "收起演算", "展开演算", "公式", "魔法圈画", "校准本题", "校准解析"] {
                 XCTAssertFalse(app.buttons[label].firstMatch.exists, label)
             }
             app.terminate()
@@ -36,6 +36,31 @@ final class MathDeskTests: XCTestCase {
             XCTAssertTrue(app.buttons["仅发送文字"].firstMatch.waitForExistence(timeout: 8))
             XCTAssertFalse(app.buttons["检测读图"].firstMatch.exists)
             XCTAssertTrue(app.textViews["核对选区文字"].firstMatch.exists)
+            app.terminate()
+        }
+    }
+
+    func testSingleQuestionAndExplanationCalibration() {
+        continueAfterFailure = false
+        for bundle in ["com.shuati.app", "com.shuati.lite"] {
+            let app = XCUIApplication(bundleIdentifier: bundle)
+            app.launchEnvironment["SHUATI_DEMO"] = "inline"
+            app.launch()
+            func button(_ label: String) -> XCUIElement {
+                let control = app.buttons[label].firstMatch
+                XCTAssertTrue(control.waitForExistence(timeout: 20), "\(bundle) \(label)")
+                return control
+            }
+            button("校准本题").tap()
+            _ = button("恢复本题")
+            XCTAssertFalse(app.buttons["校准解析"].firstMatch.exists)
+            button("查看答案").tap()
+            button("校准解析").tap()
+            _ = button("恢复解析")
+            button("恢复本题").tap()
+            _ = button("校准本题")
+            button("恢复解析").tap()
+            _ = button("校准解析")
             app.terminate()
         }
     }

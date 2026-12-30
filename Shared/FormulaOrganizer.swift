@@ -3,12 +3,23 @@ import JavaScriptCore
 import Combine
 import CryptoKit
 
-/// A display-only overlay. Never rewrite bank.json: stems are also draft keys,
-/// and answers, option order and history snapshots must stay byte-for-byte intact.
+enum FormulaPart: String {
+    case question, explanation
+    var title: String { self == .question ? "本题" : "解析" }
+}
+
+/// Display only. Batch rules are keyed by exact source text. A single correction
+/// must never leak to another question or from an option into an explanation.
 final class FormulaLibrary: ObservableObject {
+    private struct Saved: Codable {
+        var batch: [String: String] = [:]
+        // question ID -> part -> exact source -> layout (stable across option shuffles).
+        var single: [String: [String: [String: String]]] = [:]
+    }
+
     static let shared = FormulaLibrary()
     private let folder: URL
-    private var cache: [String: [String: String]] = [:]
+    private var cache: [String: Saved] = [:]
     @Published private(set) var revision = 0
 
     init(folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -21,15 +32,60 @@ final class FormulaLibrary: ObservableObject {
         return folder.appendingPathComponent(name + ".plist")
     }
 
-    func layouts(_ bank: String) -> [String: String] {
+    private func load(_ bank: String) throws -> Saved {
         if let saved = cache[bank] { return saved }
-        let loaded = (try? PropertyListDecoder().decode([String: String].self, from: Data(contentsOf: file(bank)))) ?? [:]
-        cache[bank] = loaded
-        return loaded
+        var saved = Saved()
+        let url = file(bank)
+        if FileManager.default.fileExists(atPath: url.path) {
+            let data = try Data(contentsOf: url)
+            let decoder = PropertyListDecoder()
+            if let current = try? decoder.decode(Saved.self, from: data) {
+                saved = current
+            } else {
+                // beta4 used a flat dictionary. Migrate on the next successful write.
+                saved.batch = try decoder.decode([String: String].self, from: data)
+            }
+        }
+        cache[bank] = saved
+        return saved
+    }
+
+    func layouts(_ bank: String) -> [String: String] {
+        (try? load(bank).batch) ?? [:]
+    }
+
+    func count(_ bank: String) -> Int {
+        guard let saved = try? load(bank) else { return 0 }
+        return saved.single.values.reduce(saved.batch.count) { total, parts in
+            total + parts.values.reduce(0) { $0 + $1.count }
+        }
+    }
+
+    func overrides(_ ref: QRef, part: FormulaPart) -> [String: String] {
+        guard let saved = try? load(ref.bankId) else { return [:] }
+        return saved.single[ref.questionId]?[part.rawValue] ?? [:]
+    }
+
+    func display(_ source: String, ref: QRef, part: FormulaPart) -> String? {
+        if let value = overrides(ref, part: part)[source] { return value }
+        return part == .question ? layouts(ref.bankId)[source] : nil
+    }
+
+    func set(_ changes: [String: String], for ref: QRef, part: FormulaPart) throws {
+        var next = try load(ref.bankId)
+        var parts = next.single[ref.questionId] ?? [:]
+        parts[part.rawValue] = changes.isEmpty ? nil : changes
+        next.single[ref.questionId] = parts.isEmpty ? nil : parts
+        try save(next, bank: ref.bankId)
     }
 
     func apply(_ changes: [String: String], to bank: String) throws {
-        let next = layouts(bank).merging(changes) { _, new in new }
+        var next = try load(bank)
+        next.batch.merge(changes) { _, new in new }
+        try save(next, bank: bank)
+    }
+
+    private func save(_ next: Saved, bank: String) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
@@ -91,6 +147,11 @@ struct FormulaPlan {
 
     static func scan(_ bank: QuestionBank, existing: [String: String]) throws -> FormulaPlan {
         guard bank.requiresCalculation == true else { return FormulaPlan() }
+        return try scan(bank.questions, part: .question, existing: existing)
+    }
+
+    static func scan(_ questions: [Question], part: FormulaPart,
+                     existing: [String: String] = [:]) throws -> FormulaPlan {
         guard let context = JSContext() else { throw Problem.engine }
         for (name, dir) in [("katex.min", "web/katex"), ("formula-layout", "web")] {
             guard let url = Bundle.main.url(forResource: name, withExtension: "js", subdirectory: dir),
@@ -123,12 +184,19 @@ struct FormulaPlan {
                 bytes += size
             }
         }
-        for (i, q) in bank.questions.enumerated() {
+        for (i, q) in questions.enumerated() {
             try autoreleasepool {
                 let title = "第 \(i + 1) 题"
-                try collect(q.stem, title + " · 题干")
-                for option in q.options {
-                    try collect(option.text, title + " · 选项 " + option.key)
+                switch part {
+                case .question:
+                    try collect(q.stem, title + " · 题干")
+                    for option in q.options {
+                        try collect(option.text, title + " · 选项 " + option.key)
+                    }
+                case .explanation:
+                    if let text = q.explanation, !text.isEmpty {
+                        try collect(text, title + " · 解析")
+                    }
                 }
             }
         }
@@ -185,25 +253,45 @@ final class FormulaOrganizer: ObservableObject {
     private var token = UUID()
 
     func load(_ bank: QuestionBank) {
+        let existing = FormulaLibrary.shared.layouts(bank.id)
+        scan({ try FormulaPlan.scan(bank, existing: existing) }) { runner in
+            #if DEBUG
+            if Demo.name?.hasPrefix("typeset") == true, bank.id == "debug-layout", !runner.plan.ids.isEmpty {
+                runner.applyLocal()
+            }
+            #endif
+        }
+    }
+
+    func calibrate(_ question: Question, part: FormulaPart, using provider: AIProvider?) {
+        scan({ try FormulaPlan.scan([question], part: part) }) { runner in
+            if let provider = provider, !runner.plan.batches.isEmpty {
+                runner.start(provider)
+            } else {
+                runner.applyLocal()
+            }
+        }
+    }
+
+    private func applyLocal() {
+        let selected = Dictionary(uniqueKeysWithValues: plan.ids.values.map { ($0, true) })
+        changes = plan.previews(selected)
+        phase = .preview
+    }
+
+    private func scan(_ build: @escaping () throws -> FormulaPlan, ready: @escaping (FormulaOrganizer) -> Void) {
         stop()
         phase = .scanning
         let current = token
-        let existing = FormulaLibrary.shared.layouts(bank.id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try FormulaPlan.scan(bank, existing: existing) }
+            let result = Result { try build() }
             DispatchQueue.main.async {
                 guard let self = self, self.token == current else { return }
                 switch result {
                 case .success(let plan):
                     self.plan = plan
                     self.phase = .ready
-                    #if DEBUG
-                    if Demo.name?.hasPrefix("typeset") == true, bank.id == "debug-layout", !plan.ids.isEmpty {
-                        let selected = Dictionary(uniqueKeysWithValues: plan.ids.values.map { ($0, true) })
-                        self.changes = plan.previews(selected)
-                        self.phase = .preview
-                    }
-                    #endif
+                    ready(self)
                 case .failure(let error):
                     self.message = error.localizedDescription
                     self.phase = .done

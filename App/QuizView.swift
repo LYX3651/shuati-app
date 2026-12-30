@@ -333,12 +333,13 @@ struct QuestionPage: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     if let w = store.wrongEntry(ref) {
                         Label("错 \(w.wrongCount) 次", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Theme.wrong)
                     }
+                    FormulaCalibration(.question)
                 }
                 FormulaFieldText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
@@ -422,10 +423,14 @@ struct QuestionPage: View {
                     }
                     if let e = q.explanation, !e.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("解析", systemImage: "lightbulb.fill")
-                                .font(.headline)
-                                .foregroundStyle(Theme.gold)
-                            MathText(e)
+                            HStack {
+                                Label("解析", systemImage: "lightbulb.fill")
+                                    .font(.headline)
+                                    .foregroundStyle(Theme.gold)
+                                Spacer(minLength: 0)
+                                FormulaCalibration(.explanation)
+                            }
+                            FormulaFieldText(e, part: .explanation)
                                 .font(.body)
                                 .lineSpacing(4)
                                 .fixedSize(horizontal: false, vertical: true)

@@ -151,7 +151,11 @@ struct LiteDetailView: View {
                 let mine = store.wrongEntry(ref)?.lastSelected ?? store.record(ref)?.selected ?? []
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(q.type.title).font(.caption).foregroundColor(.secondary)
+                        HStack {
+                            Text(q.type.title).font(.caption).foregroundColor(.secondary)
+                            Spacer(minLength: 0)
+                            FormulaCalibration(.question)
+                        }
                         FormulaFieldText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if let url = store.imageURL(for: q, bankId: ref.bankId), let img = ImageCache.image(at: url) {
                             Image(uiImage: img).resizable().scaledToFit()
@@ -170,8 +174,12 @@ struct LiteDetailView: View {
                         }
                         if let e = q.explanation, !e.isEmpty {
                             Divider()
-                            Text("解析").bold()
-                            MathText(e).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Text("解析").bold()
+                                Spacer(minLength: 0)
+                                FormulaCalibration(.explanation)
+                            }
+                            FormulaFieldText(e, part: .explanation).fixedSize(horizontal: false, vertical: true)
                         }
                         if let ai = store.cachedAI(ref) {
                             Divider()

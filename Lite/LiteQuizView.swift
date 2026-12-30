@@ -199,10 +199,11 @@ struct LiteQuestionContent: View {
                     if let c = q.chapter {
                         Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     if let w = store.wrongEntry(ref) {
                         Text("已错 \(w.wrongCount) 次").font(.caption).foregroundColor(LiteColor.wrong)
                     }
+                    FormulaCalibration(.question)
                 }
                 FormulaFieldText(q.stem, size: 19)
                     .font(.headline)
@@ -274,8 +275,12 @@ struct LiteQuestionContent: View {
                     }
                     if let e = q.explanation, !e.isEmpty {
                         Divider()
-                        Text("解析").font(.subheadline).bold()
-                        MathText(e).font(.body).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Text("解析").font(.subheadline).bold()
+                            Spacer(minLength: 0)
+                            FormulaCalibration(.explanation)
+                        }
+                        FormulaFieldText(e, part: .explanation).font(.body).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding()

@@ -252,7 +252,8 @@ struct LiteExamView: View {
                 if let c = q.chapter, !c.isEmpty {
                     Text(c).font(.caption).foregroundColor(.secondary).lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
+                FormulaCalibration(.question, allowAI: false)
             }
             FormulaFieldText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
             if let url = store.imageURL(for: q, bankId: eq.ref.bankId), let img = ImageCache.image(at: url) {
@@ -494,8 +495,12 @@ struct LiteExamItemDetail: View {
             ScrollView {
                 if let ref = item.ref, let q = store.question(ref) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("\(q.type.title) · \(item.chapter) · 用时 \(Int(item.seconds)) 秒")
-                            .font(.caption).foregroundColor(.secondary)
+                        HStack {
+                            Text("\(q.type.title) · \(item.chapter) · 用时 \(Int(item.seconds)) 秒")
+                                .font(.caption).foregroundColor(.secondary)
+                            Spacer(minLength: 0)
+                            FormulaCalibration(.question)
+                        }
                         FormulaFieldText(q.stem, size: 19).font(.headline).fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(ordered(q).enumerated()), id: \.offset) { i, o in
                             LiteOptionRow(option: QOption(key: q.type == .judge ? o.key : letter(i), text: o.text),
@@ -505,8 +510,12 @@ struct LiteExamItemDetail: View {
                             .bold()
                             .foregroundColor(item.correct ? LiteColor.correct : LiteColor.wrong)
                         if let e = q.explanation, !e.isEmpty {
-                            Text("解析").bold()
-                            MathText(e)
+                            HStack {
+                                Text("解析").bold()
+                                Spacer(minLength: 0)
+                                FormulaCalibration(.explanation)
+                            }
+                            FormulaFieldText(e, part: .explanation)
                         }
                         Button("AI 讲解这道题") { showAI = true }
                             .padding(.top, 6)

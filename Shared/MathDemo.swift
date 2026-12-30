@@ -15,12 +15,12 @@ struct MathDemo<Content: View>: View {
             GeometryReader { g in
                 let w = CGFloat(width)
                 let h: CGFloat = width == 390 ? 780 : 980
-                content(session).frame(width: w, height: h)
+                content(session).environmentObject(session.fixtureStore).frame(width: w, height: h)
                     .scaleEffect(min(g.size.width / w, g.size.height / h))
                     .position(x: g.size.width / 2, y: g.size.height / 2)
             }
         } else {
-            content(session)
+            content(session).environmentObject(session.fixtureStore)
         }
     }
 }
@@ -214,7 +214,51 @@ extension Demo {
         return try FormulaPlan.scan(bank, existing: [:]).fields.isEmpty && reload.layouts(bank.id).isEmpty
     }
 
+    private static func checkCalibration() throws -> Bool {
+        let bank = layoutBank
+        var q = bank.questions[1]
+        q.explanation = "由 x²=4，得 x=±2。"
+        q.answer = ["7/8"]
+        let question = try FormulaPlan.scan([q], part: .question)
+        let explanation = try FormulaPlan.scan([q], part: .explanation)
+        guard Set(question.ids.keys) == ["1/2", "1/3"], explanation.ids["x²=4"] != nil,
+              explanation.fields.map(\.original) == [q.explanation!],
+              try FormulaPlan.scan([bank.questions[1]], part: .explanation).ids.isEmpty else { return false }
+        let all = Dictionary(uniqueKeysWithValues: question.ids.values.map { ($0, true) })
+        let patches = Dictionary(uniqueKeysWithValues: question.previews(all).map { ($0.original, $0.formatted) })
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ref = QRef(bankId: bank.id, questionId: q.id)
+        let other = QRef(bankId: bank.id, questionId: "other")
+        let anotherBank = QRef(bankId: "other-bank", questionId: q.id)
+        // Read the previous flat plist, then persist individual overrides on top.
+        try FormulaLibrary(folder: root).apply([:], to: bank.id)
+        let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        guard let file = files.first else { return false }
+        let batch = ["1/2": "\\(1/2\\)"]
+        try PropertyListEncoder().encode(batch).write(to: file, options: .atomic)
+        let local = FormulaLibrary(folder: root)
+        guard local.layouts(bank.id) == batch else { return false }
+        try local.set(patches, for: ref, part: .question)
+        guard local.display("1/2", ref: ref, part: .explanation) == nil,
+              local.display("1/3", ref: other, part: .question) == nil,
+              local.display("1/3", ref: anotherBank, part: .question) == nil else { return false }
+        try local.set(["1/3": "\\(1/3\\)"], for: ref, part: .explanation)
+        let reload = FormulaLibrary(folder: root)
+        q.options.reverse()
+        guard reload.display(q.options[0].text, ref: ref, part: .question) == "\\(\\frac{1}{3}\\)",
+              reload.display("1/3", ref: ref, part: .explanation) == "\\(1/3\\)",
+              reload.display("1/2", ref: ref, part: .question) == "\\(\\frac{1}{2}\\)",
+              reload.display("1/2", ref: other, part: .question) == batch["1/2"] else { return false }
+        try reload.set([:], for: ref, part: .question)
+        guard reload.display("1/2", ref: ref, part: .question) == batch["1/2"],
+              reload.display("1/3", ref: ref, part: .explanation) == "\\(1/3\\)" else { return false }
+        try reload.set([:], for: ref, part: .explanation)
+        return FormulaLibrary(folder: root).count(bank.id) == batch.count
+    }
+
     @MainActor static func checkMath() -> Bool {
+        guard (try? checkCalibration()) == true else { log("failed calibration"); return false }
         guard (try? checkLayouts()) == true else { return false }
         guard checkMagic() else { return false }
         guard (try? checkCalculationBanks()) == true else { return false }

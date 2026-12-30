@@ -51,15 +51,13 @@
     if (/√|(^|[^\\])sqrt|(^|[^\\])%|\*\*|\\(?:over|atop|choose)\b/.test(t) || raw.indexOf('**') >= 0) return null;
     if (/√\s*[A-Za-zπθ0-9]+[²³⁴-⁹^]/.test(raw) || /[a-zA-Z]\s?\*\s?\*/.test(raw)) return null;
     if (raw.indexOf('{') >= 0 && !/[\\^_]/.test(raw)) return null;
-    var stacked = t;
     // Only use a vertical fraction for unambiguous whole operands. Never
     // reinterpret a/bc, a/b^2, chained divisions or an adjacent unary sign.
     var ratio = /(^|[=<>+,;-])\s*((?:\\(?:sin|cos|tan|ln|log)\s*|[A-Za-z])\([^()]+\)|[A-Za-z]\^\{[+-]?\d+\}|\d+(?:\.\d+)?|[A-Za-z]|\([^()]+\))\s*\/\s*(\d+(?:\.\d+)?|[A-Za-z]|\([^()]+\))(?=\s*(?:$|[=<>+,-]))/g;
-    if ((t.match(/\//g) || []).length === 1) {
-      stacked = t.replace(ratio, function (_, prefix, a, b) {
-        return prefix + '\\frac{' + a + '}{' + b + '}';
-      });
-    }
+    // A worked solution may contain several independent fractions on one line.
+    var stacked = t.replace(ratio, function (_, prefix, a, b) {
+      return prefix + '\\frac{' + a + '}{' + b + '}';
+    });
     try {
       var config = {throwOnError:true, trust:false, maxExpand:100, maxSize:12, output:'html', strict:'error'};
       katex.renderToString(t, config);

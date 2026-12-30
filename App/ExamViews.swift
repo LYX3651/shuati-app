@@ -464,7 +464,8 @@ struct ExamQuestionPage: View {
                     if let c = q.chapter, !c.isEmpty {
                         Text(c).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
+                    FormulaCalibration(.question, allowAI: false)
                 }
                 FormulaFieldText(q.stem, size: 19)
                     .font(.title3.weight(.semibold))
@@ -926,8 +927,9 @@ struct ExamItemDetailView: View {
                         HStack {
                             TypeBadge(type: q.type)
                             Text(item.chapter).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
+                            Spacer(minLength: 0)
                             Text("用时 \(Int(item.seconds)) 秒").font(.caption).foregroundStyle(.secondary)
+                            FormulaCalibration(.question)
                         }
                         FormulaFieldText(q.stem, size: 19).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(orderedOptions(q).enumerated()), id: \.offset) { i, o in
@@ -940,8 +942,12 @@ struct ExamItemDetailView: View {
                                      mine: item.answered ? answerText(q, orig: item.selected) : "未作答")
                         if let e = q.explanation, !e.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
-                                MathText(e).textSelection(.enabled)
+                                HStack {
+                                    Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
+                                    Spacer(minLength: 0)
+                                    FormulaCalibration(.explanation)
+                                }
+                                FormulaFieldText(e, part: .explanation).textSelection(.enabled)
                             }
                             .padding(16)
                             .frame(maxWidth: .infinity, alignment: .leading)

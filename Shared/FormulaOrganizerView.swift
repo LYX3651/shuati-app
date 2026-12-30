@@ -13,7 +13,7 @@ struct FormulaOrganizerView: View {
     @State private var confirmReset = false
 
     private var provider: AIProvider? { settings.providers.items.first { $0.id == providerID } }
-    private var saved: Int { library.layouts(bank.id).count }
+    private var saved: Int { library.count(bank.id) }
     private var selected: Int { runner.changes.count - excluded.count }
     private var perPage: Int { 5 }
 
@@ -53,7 +53,7 @@ struct FormulaOrganizerView: View {
         .onAppear { runner.load(bank) }
         .onDisappear { runner.stop() }
         .alert(isPresented: $confirmReset) {
-            Alert(title: Text("恢复原题排版？"), message: Text("仅移除本题库的显示格式，做题记录和演算草稿不变。"),
+            Alert(title: Text("恢复原题排版？"), message: Text("将移除本题库的批量排版和单题、解析校准。做题记录和草稿不变。"),
                   primaryButton: .destructive(Text("恢复原样")) {
                       do {
                           try library.reset(bank.id)
@@ -77,7 +77,7 @@ struct FormulaOrganizerView: View {
                     Text("共 \(bank.questions.count) 题 · 已整理 \(saved) 处").font(.caption).foregroundColor(.secondary)
                 }
             }
-            Text("只整理题干和选项中的公式，不解题，不添加解析。只在本机改变排版，随时可以恢复原样。")
+            Text("批量整理只处理题干和选项，不解题。单题校准优先；解析可在答题页单独校准。")
                 .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).logSurface(24)
     }

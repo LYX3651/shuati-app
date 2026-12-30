@@ -7,7 +7,8 @@ struct DemoRoot: View {
     var body: some View {
         switch name {
         case "typeset", "typeset390", "typeset768", "typeset1440": Demo.layoutScreen(name)
-        case "magic", "magic390", "magic768", "magic1440", "math", "math390", "math768", "math1440": MathDemo(name: name) { QuizView(session: $0) }
+        case "inline", "inline390", "inline768", "inline1440",
+             "magic", "magic390", "magic768", "magic1440", "math", "math390", "math768", "math1440": MathDemo(name: name) { QuizView(session: $0) }
         case "quiz": quiz(Demo.session(.single))
         case "multiple": quiz(Demo.session(.multiple))
         case "fill": quiz(Demo.session(.fill))

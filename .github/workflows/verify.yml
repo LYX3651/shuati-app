@@ -141,7 +141,7 @@ jobs:
           for APP in Shuati:com.shuati.app ShuatiLite:com.shuati.lite; do
             NAME=${APP%%:*}; ID=${APP##*:}
             xcrun simctl install "$PAD" "build/Build/Products/Debug-iphonesimulator/$NAME.app"
-            for S in typeset390 typeset768 typeset1440 magic768 math home; do
+            for S in inline390 inline768 inline1440 typeset390 typeset768 typeset1440 magic768 math home; do
               SIMCTL_CHILD_SHUATI_DEMO=$S xcrun simctl launch "$PAD" "$ID"
               PNG="math-shots/$NAME-$S.png"
               # Slow simulator startups can briefly show the blank launch screen.

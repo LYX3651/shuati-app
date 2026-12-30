@@ -5,14 +5,14 @@ private struct CalculationEnabledKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct FormulaBankKey: EnvironmentKey {
-    static let defaultValue: String? = nil
+private struct FormulaRefKey: EnvironmentKey {
+    static let defaultValue: QRef? = nil
 }
 
 extension EnvironmentValues {
-    var formulaBank: String? {
-        get { self[FormulaBankKey.self] }
-        set { self[FormulaBankKey.self] = newValue }
+    var formulaRef: QRef? {
+        get { self[FormulaRefKey.self] }
+        set { self[FormulaRefKey.self] = newValue }
     }
     var calculationEnabled: Bool {
         get { self[CalculationEnabledKey.self] }
@@ -22,25 +22,25 @@ extension EnvironmentValues {
 
 extension View {
     func mathBank(_ ref: QRef, enabled: Bool) -> some View {
-        environment(\.calculationEnabled, enabled).environment(\.formulaBank, enabled ? ref.bankId : nil)
+        environment(\.calculationEnabled, enabled).environment(\.formulaRef, enabled ? ref : nil)
     }
 }
 
-// Only question stems and options opt in. Explanations and grading data never
-// look up a formatting overlay, even if their text happens to match a stem.
 struct FormulaFieldText: View {
-    @Environment(\.formulaBank) private var bank
+    @Environment(\.formulaRef) private var ref
     @ObservedObject private var library = FormulaLibrary.shared
     let original: String
     let size: CGFloat
+    let part: FormulaPart
 
-    init(_ original: String, size: CGFloat = 17) {
+    init(_ original: String, size: CGFloat = 17, part: FormulaPart = .question) {
         self.original = original
         self.size = size
+        self.part = part
     }
 
     var body: some View {
-        let formatted = bank.flatMap { library.layouts($0)[original] }
+        let formatted = ref.flatMap { library.display(original, ref: $0, part: part) }
         MathText(formatted ?? original, size: size, literal: formatted != nil)
     }
 }

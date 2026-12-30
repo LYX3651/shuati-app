@@ -78,7 +78,20 @@ final class QuizSession: ObservableObject, Identifiable {
     }
 
     #if DEBUG
+    var fixtureStore: QuizStore { store }
+
     static func mathFixture() -> QuizSession {
+        if let name = Demo.name, name.hasPrefix("inline") {
+            var bank = Demo.layoutBank
+            bank.id = "debug-" + name
+            bank.questions[0].explanation = "代入 x=2，得 2²+2×2+1=9。"
+            let store = QuizStore(fixtureBanks: [bank])
+            let s = QuizSession(store: store, title: bank.title, mode: .custom, bankId: bank.id,
+                                refs: store.refs(for: bank.id), startIndex: 0, recite: false)
+            if name != "inline" { s.reveal(record: false) }
+            s.mathMode = name == "inline1440"
+            return s
+        }
         let questions = [
             Question(id: "area", type: .single, stem: "曲线 $y=x^2$ 与直线 $y=2x$ 围成的区域面积为（ ）。",
                      options: [QOption(key: "A", text: "1 / 3"), QOption(key: "B", text: "2 / 3"),

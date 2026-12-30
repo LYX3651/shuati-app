@@ -347,7 +347,8 @@ struct QuestionDetailView: View {
                             HStack {
                                 TypeBadge(type: q.type)
                                 if let c = q.chapter { Text(c).font(.caption).foregroundStyle(.secondary) }
-                                Spacer()
+                                Spacer(minLength: 0)
+                                FormulaCalibration(.question)
                             }
                             FormulaFieldText(q.stem, size: 19)
                                 .font(.title3.weight(.semibold))
@@ -387,8 +388,12 @@ struct QuestionDetailView: View {
 
                         if let e = q.explanation, !e.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
-                                MathText(e).lineSpacing(4).textSelection(.enabled)
+                                HStack {
+                                    Label("解析", systemImage: "lightbulb.fill").font(.headline).foregroundStyle(Theme.gold)
+                                    Spacer(minLength: 0)
+                                    FormulaCalibration(.explanation)
+                                }
+                                FormulaFieldText(e, part: .explanation).lineSpacing(4).textSelection(.enabled)
                             }
                             .padding(18)
                             .frame(maxWidth: .infinity, alignment: .leading)

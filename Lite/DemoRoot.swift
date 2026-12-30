@@ -12,7 +12,7 @@ struct DemoRoot: View {
     private var content: some View {
         if name.hasPrefix("typeset") {
             Demo.layoutScreen(name)
-        } else if name.hasPrefix("math") || name.hasPrefix("magic") {
+        } else if name.hasPrefix("math") || name.hasPrefix("magic") || name.hasPrefix("inline") {
             MathDemo(name: name) { LiteQuizView(session: $0) }
         } else if name == "fill", let s = Demo.session(.fill) {
             LiteQuizView(session: s)
