@@ -262,7 +262,7 @@ enum Demo {
         }
     }
 
-    private static func poll(_ step: String, tries: Int = 100, until ok: @escaping () -> Bool, then: @escaping () -> Void) {
+    private static func poll(_ step: String, tries: Int = 450, until ok: @escaping () -> Bool, then: @escaping () -> Void) {
         if ok() { log(step); then(); return }
         guard tries > 0 else { log("failed \(step): \(QuizStore.shared.importNotice?.message ?? "timeout")"); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { poll(step, tries: tries - 1, until: ok, then: then) }

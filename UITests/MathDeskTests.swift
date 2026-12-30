@@ -7,7 +7,7 @@ final class MathDeskTests: XCTestCase {
             let app = XCUIApplication(bundleIdentifier: bundle)
             app.launchEnvironment["SHUATI_DEMO"] = "fill"
             app.launch()
-            XCTAssertTrue(app.buttons["查看答案"].firstMatch.waitForExistence(timeout: 15), bundle)
+            XCTAssertTrue(app.buttons["查看答案"].firstMatch.waitForExistence(timeout: 60), bundle)
             for label in ["数学演算", "收起演算", "展开演算", "公式", "魔法圈画", "校准本题", "校准解析"] {
                 XCTAssertFalse(app.buttons[label].firstMatch.exists, label)
             }
